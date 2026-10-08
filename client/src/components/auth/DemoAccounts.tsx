@@ -3,10 +3,8 @@ import { cn } from '@/lib/cn';
 import type { Role } from '@/types/auth';
 
 /**
- * Development convenience: one-click fill for the seeded demo accounts.
- *
- * Rendered only in a development build (`import.meta.env.DEV`), so the panel
- * and the demo password never reach a production bundle. These credentials
+ * One-click fill for the seeded demo accounts, shown in every build so the
+ * deployed app can be explored without typing credentials. These credentials
  * exist purely to exercise role-based routing — they are not real institutional
  * accounts. See `server/prisma/seed.ts`.
  */
@@ -24,8 +22,6 @@ interface DemoAccountsProps {
 }
 
 export function DemoAccounts({ onSelect, className }: DemoAccountsProps) {
-  if (!import.meta.env.DEV) return null;
-
   return (
     <section
       className={cn('rounded-[--radius-field] border border-dashed border-line-strong bg-canvas p-4', className)}
@@ -37,7 +33,7 @@ export function DemoAccounts({ onSelect, className }: DemoAccountsProps) {
           id="demo-accounts-heading"
           className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted"
         >
-          Demo accounts — development only
+          Demo accounts
         </h2>
       </div>
 
@@ -56,7 +52,7 @@ export function DemoAccounts({ onSelect, className }: DemoAccountsProps) {
       </div>
 
       <p className="mt-3 text-[11px] leading-relaxed text-muted">
-        Seeded development credentials, not real institutional accounts. Selecting one fills the
+        Seeded demo credentials, not real institutional accounts. Selecting one fills the
         form; you still sign in against the backend.
       </p>
     </section>

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Development-only convenience: pre-fills the demo account panel on /login. */
+  /** Password the demo account panel on /login fills in. */
   readonly VITE_DEMO_PASSWORD?: string;
 }
 
