@@ -1,0 +1,127 @@
+import { Prisma, type Role, type User } from '@prisma/client';
+import { prisma } from '../../lib/prisma';
+import { ApiError } from '../../utils/apiError';
+import { hashPassword, verifyPassword } from '../../utils/password';
+import type { ChangePasswordInput, LoginInput, RegisterInput, UpdateProfileInput } from './auth.schemas';
+
+/** The only shape of a user that ever leaves the server. Never includes passwordHash. */
+export interface SafeUser {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export function toSafeUser(user: User): SafeUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isActive: user.isActive,
+    createdAt: user.createdAt.toISOString(),
+  };
+}
+
+export interface RegisterResult {
+  user: SafeUser;
+  /** True when the account still needs administrator approval before sign-in. */
+  requiresApproval: boolean;
+}
+
+export async function registerUser(input: RegisterInput): Promise<RegisterResult> {
+  // Teachers are created inactive: a staff account should be confirmed by an
+  // administrator before it can sign in. Students are active immediately.
+  const isActive = input.role === 'STUDENT';
+  const passwordHash = await hashPassword(input.password);
+
+  try {
+    const user = await prisma.user.create({
+      data: {
+        name: input.name,
+        email: input.email,
+        passwordHash,
+        role: input.role,
+        isActive,
+      },
+    });
+
+    return { user: toSafeUser(user), requiresApproval: !isActive };
+  } catch (error) {
+    // P2002 = unique constraint violation, i.e. the email is already taken.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw ApiError.conflict('An account with this email already exists.', {
+        email: 'An account with this email already exists.',
+      });
+    }
+    throw error;
+  }
+}
+
+export async function authenticateUser(input: LoginInput): Promise<SafeUser> {
+  const identifier = input.identifier.trim().toLowerCase();
+
+  // PRN sign-in depends on the Student record that arrives with Module 2.
+  // Say so plainly rather than pretending the lookup failed.
+  if (!identifier.includes('@')) {
+    throw ApiError.badRequest(
+      'PRN sign-in is not available yet. Please sign in with your institutional email address.',
+      { identifier: 'Please sign in with your email address.' },
+    );
+  }
+
+  const user = await prisma.user.findUnique({ where: { email: identifier } });
+
+  // Same message for "no such account" and "wrong password" so the endpoint
+  // cannot be used to discover which emails are registered.
+  const invalidCredentials = ApiError.unauthorized('Invalid email or password.');
+
+  if (!user) {
+    // Burn a comparable amount of time so response timing does not reveal
+    // whether the account exists.
+    await verifyPassword(input.password, '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinva');
+    throw invalidCredentials;
+  }
+
+  const passwordMatches = await verifyPassword(input.password, user.passwordHash);
+  if (!passwordMatches) throw invalidCredentials;
+
+  if (!user.isActive) {
+    throw ApiError.forbidden(
+      'This account is awaiting administrator approval. Please contact the department office.',
+    );
+  }
+
+  return toSafeUser(user);
+}
+
+export async function findActiveUserById(userId: string): Promise<SafeUser | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive) return null;
+  return toSafeUser(user);
+}
+
+/**
+ * The admin panel's "Profile" page. Deliberately name-only — email stays
+ * read-only, the same rule Module 2/3 apply to a student/faculty's own
+ * email, since it's also the sign-in identifier.
+ */
+export async function updateOwnProfile(userId: string, input: UpdateProfileInput): Promise<SafeUser> {
+  const user = await prisma.user.update({ where: { id: userId }, data: { name: input.name } });
+  return toSafeUser(user);
+}
+
+export async function changeOwnPassword(userId: string, input: ChangePasswordInput): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw ApiError.unauthorized();
+
+  const currentMatches = await verifyPassword(input.currentPassword, user.passwordHash);
+  if (!currentMatches) {
+    throw ApiError.badRequest('Current password is incorrect.', { currentPassword: 'Current password is incorrect.' });
+  }
+
+  const passwordHash = await hashPassword(input.newPassword);
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+}

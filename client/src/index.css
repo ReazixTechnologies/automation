@@ -1,0 +1,102 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+   SmartAttend Pro — design tokens
+   R. C. Patel Institute of Technology, Shirpur
+
+   Light theme only. There is no dark mode in this product: the institutional
+   palette below is the single source of truth for every screen.
+   --------------------------------------------------------------------------- */
+@theme {
+  /* Institutional identity */
+  --color-navy-50: #eef3f8;
+  --color-navy-100: #d6e2ee;
+  --color-navy-200: #adc3d8;
+  --color-navy-600: #14416e;
+  --color-navy-700: #0f3459;
+  --color-navy: #0b2a4a;
+
+  --color-gold-50: #fdf8e9;
+  --color-gold-100: #faeec4;
+  --color-gold-200: #f2dc94;
+  --color-gold: #d9a928;
+  --color-gold-600: #b98c1b;
+
+  --color-crimson-50: #fdf0f0;
+  --color-crimson-100: #f9d9da;
+  --color-crimson: #b51217;
+
+  /* Surfaces — lightly translucent so the RCPIT campus backdrop
+     (CollegeBackground.tsx, fixed behind every route) reads faintly through
+     every card and panel, not just the gaps between them. */
+  --color-canvas: rgb(247 249 252 / 88%);
+  --color-surface: rgb(255 255 255 / 93%);
+  --color-line: #e3e9f2;
+  --color-line-strong: #cfd8e6;
+
+  /* Type */
+  --color-ink: #162033;
+  --color-muted: #64748b;
+
+  /* Semantic status */
+  --color-success: #198754;
+  --color-success-50: #eaf6f0;
+  --color-warning: #f59e0b;
+  --color-warning-50: #fef6e7;
+  --color-danger: #dc2626;
+  --color-danger-50: #fdeced;
+
+  /* Radii */
+  --radius-card: 1rem;
+  --radius-field: 0.625rem;
+
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* A single, consistent focus ring across every interactive element. */
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Respect users who have asked the OS to reduce motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

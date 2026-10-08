@@ -1,0 +1,523 @@
+// SmartAttend Pro — Prisma schema
+//
+// Module 1: Authentication & Role Management — User + Role.
+// Module 2: Student Management — Student, linked to User.
+//
+// Academic records for staff (Faculty, Subject, Department, Timetable,
+// Attendance ...) belong to Modules 3-10 and will follow the same pattern:
+// a dedicated model referencing User.id, rather than bloating User itself.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(STUDENT)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Present only when role = STUDENT. Kept as a separate model rather than
+  // more columns on User, so Module 3's Faculty profile can follow the same
+  // shape without the two ever sharing unrelated fields.
+  student Student?
+  // Present only when role = TEACHER (Module 3).
+  teacher Teacher?
+
+  auditLogs AuditLog[]
+
+  @@index([role])
+  @@map("users")
+}
+
+// Controlled, seedable list for Module 2 — the nine branches RCPIT actually
+// admits into, matching the institute's official AY 2025-26 PRN allotment
+// list rather than a generic example set. A full Department CRUD module
+// (Module 3) can migrate this to a relation later without touching Student's
+// other fields.
+enum Department {
+  INFORMATION_TECHNOLOGY
+  COMPUTER_ENGINEERING
+  ARTIFICIAL_INTELLIGENCE_DATA_SCIENCE
+  ARTIFICIAL_INTELLIGENCE_MACHINE_LEARNING
+  DATA_SCIENCE
+  ELECTRONICS_TELECOMMUNICATION
+  MECHANICAL_ENGINEERING
+  CIVIL_ENGINEERING
+  ELECTRICAL_ENGINEERING
+}
+
+enum Course {
+  BTECH
+  MTECH
+  DIPLOMA
+}
+
+// Named AcademicYear (not Year) to stay unambiguous next to DateTime fields.
+enum AcademicYear {
+  FIRST
+  SECOND
+  THIRD
+  FOURTH
+}
+
+enum Division {
+  A
+  B
+  C
+  D
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Student {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  prn        String @unique
+  rollNumber String
+
+  department Department
+  course     Course
+  year       AcademicYear
+  division   Division
+
+  mobile       String
+  profilePhoto String?
+  dateOfBirth  DateTime?
+  address      String?
+
+  enrollmentStatus EnrollmentStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  attendanceRecords AttendanceRecord[]
+
+  // Roll numbers are only unique within a class, not institute-wide — two
+  // students in different departments/years/divisions can both be "01".
+  @@unique([department, year, division, rollNumber], name: "rollNumberPerClass")
+  @@index([department])
+  @@index([year])
+  @@index([division])
+  @@index([enrollmentStatus])
+  @@map("students")
+}
+
+// ---------------------------------------------------------------------------
+// Module 3 — Faculty & Academic Management
+//
+// A deliberately separate set of real, admin-managed tables rather than an
+// extension of Student's Department/Course/Division *enums*: those enums are
+// Module 2's controlled vocabulary and migrating them to relations would risk
+// existing student data for no real benefit yet (see README → "Known
+// limitations"). Prefixed `Academic*` so these model names never collide with
+// the Department/Course/Division enums above; they describe the same real
+// RCPIT branches, just as a managed table instead of a fixed list.
+// ---------------------------------------------------------------------------
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SubjectType {
+  THEORY
+  PRACTICAL
+  TUTORIAL
+}
+
+// Every model below carries an optional `source`/`sourceUrl`/`sourceVerifiedAt`
+// triple. Populated only for rows imported from an official RCPIT source (the
+// seed script does this); left null for anything an admin creates by hand
+// through the UI, so the two are always distinguishable — see README →
+// "Official data policy".
+model AcademicDepartment {
+  id               String       @id @default(cuid())
+  name             String
+  code             String       @unique
+  description      String?
+  // Published on the official department page; null for any department an
+  // admin creates later that RCPIT hasn't published details for.
+  establishedYear  Int?
+  intake           Int?
+  headOfDepartment String?
+  status           RecordStatus @default(ACTIVE)
+  source           String?
+  sourceUrl        String?
+  sourceVerifiedAt DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  courses          AcademicCourse[]
+  subjects         AcademicSubject[]
+  teachers         Teacher[]
+  timetableEntries Timetable[]
+
+  @@map("academic_departments")
+}
+
+model AcademicCourse {
+  id               String             @id @default(cuid())
+  name             String
+  code             String
+  departmentId     String
+  department       AcademicDepartment @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  durationYears    Int
+  status           RecordStatus       @default(ACTIVE)
+  source           String?
+  sourceUrl        String?
+  sourceVerifiedAt DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  subjects         AcademicSubject[]
+  divisions        AcademicDivision[]
+  timetableEntries Timetable[]
+
+  // A course code only has to be unique within its own department.
+  @@unique([departmentId, code])
+  @@index([departmentId])
+  @@map("academic_courses")
+}
+
+// A managed batch/intake year — e.g. "2025-26" — kept distinct from the
+// AcademicYear enum above (FIRST/SECOND/THIRD/FOURTH, a student's *year of
+// study*): those answer different questions and would be confusing sharing a
+// name.
+model AcademicSession {
+  id               String       @id @default(cuid())
+  label            String       @unique
+  startDate        DateTime?
+  endDate          DateTime?
+  status           RecordStatus @default(ACTIVE)
+  source           String?
+  sourceUrl        String?
+  sourceVerifiedAt DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  divisions        AcademicDivision[]
+  assignments      FacultySubjectAssignment[]
+  timetableEntries Timetable[]
+
+  @@map("academic_sessions")
+}
+
+model AcademicSubject {
+  id               String             @id @default(cuid())
+  name             String
+  code             String
+  departmentId     String
+  department       AcademicDepartment @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  courseId         String
+  course           AcademicCourse     @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  // Controlled to 1-8 at the API layer rather than its own enum/table — see spec §20.
+  semester         Int
+  credits          Int
+  subjectType      SubjectType
+  // The official RCPIT course-category code (e.g. "BS", "ES", "HS", "LL",
+  // "SC") and raw L-T-P teaching scheme, transcribed exactly as published —
+  // a separate taxonomy from `subjectType`, which is derived from the L-T-P
+  // scheme rather than independently published.
+  courseCategory   String?
+  teachingScheme   String?
+  status           RecordStatus       @default(ACTIVE)
+  source           String?
+  sourceUrl        String?
+  sourceVerifiedAt DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  assignments        FacultySubjectAssignment[]
+  timetableEntries   Timetable[]
+  attendanceSessions AttendanceSession[]
+
+  // A subject code only has to be unique within its own course.
+  @@unique([courseId, code])
+  @@index([departmentId])
+  @@index([courseId])
+  @@map("academic_subjects")
+}
+
+model AcademicDivision {
+  id                String          @id @default(cuid())
+  name              String
+  courseId          String
+  course            AcademicCourse  @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  yearOfStudy       AcademicYear
+  academicSessionId String
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+  capacity          Int?
+  status            RecordStatus    @default(ACTIVE)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  timetableEntries   Timetable[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([courseId, yearOfStudy, academicSessionId, name])
+  @@index([courseId])
+  @@index([academicSessionId])
+  @@map("academic_divisions")
+}
+
+model Teacher {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // For official records this is the identifier published on the RCPIT
+  // faculty page for that entry (e.g. "1-439824081") — not an asserted HR
+  // employee number, since RCPIT does not publish those; it is simply the
+  // one unique identifier the official source provides per faculty member.
+  // Admin-created records get one assigned by the application instead.
+  employeeId String @unique
+
+  departmentId String
+  department   AcademicDepartment @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  // Free text, not an enum: official designations ("Head of Department,
+  // Professor", "Controller of Examination") don't fit a fixed category set
+  // — see README → "Why designation is free text".
+  designation    String
+  qualification  String
+  // "Area of Expertise" in the official source.
+  specialization String?
+  // Raw as published (e.g. "25 Years", "10 months") — deliberately not
+  // normalized to a number so the exact published wording is preserved.
+  experience     String?
+
+  // Not published by RCPIT for any faculty member, so this is optional —
+  // never fabricated to satisfy a NOT NULL constraint.
+  mobile       String?
+  profilePhoto String?
+
+  status           RecordStatus @default(ACTIVE)
+  source           String?
+  sourceUrl        String?
+  sourceVerifiedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assignments        FacultySubjectAssignment[]
+  timetableEntries   Timetable[]
+  attendanceSessions AttendanceSession[]
+
+  @@index([departmentId])
+  @@index([status])
+  @@map("teachers")
+}
+
+model FacultySubjectAssignment {
+  id String @id @default(cuid())
+
+  teacherId         String
+  teacher           Teacher         @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subjectId         String
+  subject           AcademicSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  academicSessionId String
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+
+  status RecordStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Prevents the same teacher being assigned the same subject twice in the
+  // same academic session (spec §25).
+  @@unique([teacherId, subjectId, academicSessionId])
+  @@index([teacherId])
+  @@index([subjectId])
+  @@index([academicSessionId])
+  @@map("faculty_subject_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Module 4 — Timetable & Class Scheduling
+//
+// No seed data: unlike Modules 2/3, there is no official RCPIT-published
+// timetable to import (see README → "Official data policy"). Every row here
+// is created by an admin through the UI. Faculty and classroom are optional
+// specifically so an admin can schedule a class before the real teaching
+// assignment or room is known, without ever inventing one.
+// ---------------------------------------------------------------------------
+
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+model Timetable {
+  id String @id @default(cuid())
+
+  departmentId String
+  department   AcademicDepartment @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  courseId     String
+  course       AcademicCourse     @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  yearOfStudy  AcademicYear
+  // Denormalized copy of AcademicSubject.semester at creation time (also
+  // independently validated against it) so the list/filter query doesn't
+  // need to join through Subject just to filter by semester.
+  semester     Int
+
+  // Null until a real division exists for this course/year — see README →
+  // "Official data policy" (Module 3 seeded zero divisions).
+  divisionId String?
+  division   AcademicDivision? @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+
+  subjectId String
+  subject   AcademicSubject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  // Null until an admin enters the real teaching assignment.
+  teacherId String?
+  teacher   Teacher? @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  academicSessionId String
+  academicSession   AcademicSession @relation(fields: [academicSessionId], references: [id], onDelete: Restrict)
+
+  dayOfWeek DayOfWeek
+  // "HH:mm", 24-hour — see timetable.service.ts for the overlap-detection math.
+  startTime String
+  endTime   String
+  // Null until an admin enters the real room — never a placeholder like "Room 101".
+  classroom String?
+
+  status RecordStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([departmentId])
+  @@index([courseId])
+  @@index([divisionId])
+  @@index([subjectId])
+  @@index([teacherId])
+  @@index([academicSessionId])
+  @@index([dayOfWeek])
+  @@index([status])
+  @@map("timetable_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Admin Panel — audit logs and attendance infrastructure
+//
+// AttendanceSession/AttendanceRecord exist only as the real, empty-until-used
+// foundation Module 5 (Dynamic QR Attendance) will build on — no create/live
+// workflow is implemented here, only read access for the admin panel's
+// "Attendance Sessions" / "Attendance Records" pages, matching README →
+// "Official data policy": nothing is seeded, "No data available" until a
+// real session/record exists.
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id       String  @id @default(cuid())
+  userId   String?
+  user     User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // Snapshotted at write time so a log entry stays readable even if the
+  // acting user's row is later changed — the log is a historical record, not
+  // a live view of the user.
+  userName String
+
+  action      String
+  entityType  String?
+  entityId    String?
+  description String
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+enum AttendanceSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+model AttendanceSession {
+  id String @id @default(cuid())
+
+  subjectId String
+  subject   AcademicSubject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  teacherId String?
+  teacher   Teacher? @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  divisionId String?
+  division   AcademicDivision? @relation(fields: [divisionId], references: [id], onDelete: Restrict)
+
+  date      DateTime
+  startTime String
+  endTime   String
+
+  status AttendanceSessionStatus @default(OPEN)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  records AttendanceRecord[]
+
+  @@index([subjectId])
+  @@index([teacherId])
+  @@index([divisionId])
+  @@index([date])
+  @@index([status])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id String @id @default(cuid())
+
+  sessionId String
+  session   AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  status AttendanceStatus
+  // How the record was captured — null until Module 5 introduces QR marking.
+  method String?
+
+  markedAt DateTime @default(now())
+
+  // One attendance mark per student per session.
+  @@unique([sessionId, studentId])
+  @@index([sessionId])
+  @@index([studentId])
+  @@map("attendance_records")
+}
