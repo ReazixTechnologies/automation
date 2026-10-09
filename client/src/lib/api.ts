@@ -37,7 +37,23 @@ interface ApiErrorBody {
   };
 }
 
-const BASE_URL = import.meta.env.VITE_API_URL || '/api';
+/**
+ * Where API requests go. Every server route lives under "/api", and the
+ * request paths in this app never include it (e.g. "/auth/login").
+ *
+ *   - Unset: "/api" on the same origin — the Vite dev proxy locally.
+ *   - VITE_API_URL set (e.g. the deployed backend): accepted with or without a
+ *     trailing "/api" and trailing slashes, so "https://host",
+ *     "https://host/" and "https://host/api" all become "https://host/api" —
+ *     never "/api/api" and never a missing "/api".
+ */
+export function resolveApiBaseUrl(raw: string | undefined): string {
+  const value = raw?.trim().replace(/\/+$/, '');
+  if (!value) return '/api';
+  return value.endsWith('/api') ? value : `${value}/api`;
+}
+
+const BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL);
 
 export interface RequestOptions {
   /** Abort and report a network-style error if the server hasn't answered in time. */

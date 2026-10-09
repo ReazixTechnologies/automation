@@ -154,7 +154,8 @@ single origin and the auth cookie needs no cross-site exemptions.
 npm run build          # Type-check and build both applications
 npm run typecheck      # TypeScript, both applications
 npm run lint           # ESLint on the client
-npm --prefix server test   # Module 5 API integration tests (separate *_test database)
+npm test               # API integration tests (separate *_test database)
+npm --prefix server start  # run the compiled API (after npm run build)
 npm run db:migrate     # prisma migrate dev
 npm run db:seed        # Re-seed the demo accounts
 npm --prefix server run prisma:studio    # Browse the database

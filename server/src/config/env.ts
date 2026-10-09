@@ -1,7 +1,10 @@
 import path from 'node:path';
 import dotenv from 'dotenv';
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+// server/.env, found from both the TypeScript source (src/config → ../../)
+// and the compiled build (dist/src/config → ../../../). Variables already set
+// in the environment (e.g. by a hosting platform) always take precedence.
+dotenv.config({ path: [path.resolve(__dirname, '../../.env'), path.resolve(__dirname, '../../../.env')] });
 
 /** Reads a required variable, failing loudly instead of silently defaulting. */
 function required(key: string): string {
@@ -38,6 +41,35 @@ function oneOf<T extends string>(key: string, allowed: readonly T[], fallback: T
   return value as T;
 }
 
+/**
+ * CLIENT_ORIGIN: the exact frontend origin(s) allowed to call the API with
+ * credentials — comma-separated for more than one (e.g. a custom domain plus
+ * the vercel.app address). Each must be a bare origin: scheme + host [+ port],
+ * no path; a trailing slash is tolerated and removed.
+ */
+function originList(key: string, fallback: string): string[] {
+  return optional(key, fallback)
+    .split(',')
+    .map((value) => value.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+    .map((value) => {
+      let origin: string;
+      try {
+        origin = new URL(value).origin;
+      } catch {
+        throw new Error(`${key} contains an invalid URL: "${value}".`);
+      }
+      if (origin !== value) throw new Error(`${key} must list bare origins like https://example.com (got "${value}").`);
+      return origin;
+    });
+}
+
+const isProductionEnv = optional('NODE_ENV', 'development') === 'production';
+if (isProductionEnv && !process.env.CLIENT_ORIGIN?.trim()) {
+  // Without it the API would only accept the localhost dev origin — fail loudly instead.
+  throw new Error('CLIENT_ORIGIN must be set in production to the deployed frontend origin.');
+}
+
 const jwtSecret = required('JWT_SECRET');
 
 if (jwtSecret.length < 32) {
@@ -53,6 +85,7 @@ export const env = {
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '12h'),
   jwtRememberExpiresIn: optional('JWT_REMEMBER_EXPIRES_IN', '30d'),
   clientOrigin: optional('CLIENT_ORIGIN', 'http://localhost:5173'),
+  clientOrigins: originList('CLIENT_ORIGIN', 'http://localhost:5173'),
   seedDemoPassword: optional('SEED_DEMO_PASSWORD', 'Rcpit@2025'),
 
   // Module 5 — Dynamic QR Attendance.

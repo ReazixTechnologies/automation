@@ -1,8 +1,8 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middleware/error';
+import { corsOptions, rejectForeignOrigins } from './middleware/origin';
 import { authRouter } from './modules/auth/auth.routes';
 import { studentsRouter } from './modules/students/students.routes';
 import { departmentsRouter } from './modules/departments/departments.routes';
@@ -26,13 +26,10 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  app.use(
-    cors({
-      origin: env.clientOrigin,
-      // Required for the httpOnly auth cookie to travel cross-origin in dev.
-      credentials: true,
-    }),
-  );
+  // Credentialed CORS for the exact allowed frontend origin(s), plus a CSRF
+  // guard for state-changing requests from any other site (middleware/origin.ts).
+  app.use(cors(corsOptions));
+  app.use(rejectForeignOrigins);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

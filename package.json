@@ -10,6 +10,7 @@
     "build": "npm --prefix server run build && npm --prefix client run build",
     "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
     "lint": "npm --prefix client run lint",
+    "test": "npm --prefix server test",
     "db:migrate": "npm --prefix server run prisma:migrate",
     "db:seed": "npm --prefix server run seed"
   }

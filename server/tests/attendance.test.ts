@@ -1563,3 +1563,166 @@ describe('module 10: admin dashboard overview', () => {
     assert.equal((await asTeacherA('GET', '/dashboard/recent-activity')).status, 403);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Deployment: cross-site authentication (Vercel frontend ↔ Render API)
+// ---------------------------------------------------------------------------
+
+describe('deployment: auth cookies, CORS and origin checks', () => {
+  type MutableEnv = { isProduction: boolean; clientOrigins: string[] };
+  let env: MutableEnv;
+  let original: MutableEnv;
+  const FRONTEND = 'https://smartattend-test.vercel.app';
+  const EVIL = 'https://evil.example';
+  const email = 'cookie.tester@test.invalid';
+  const password = 'Cookie-Test-123';
+
+  const raw = (method: string, url: string, headers: Record<string, string> = {}, body?: unknown) =>
+    fetch(`${baseApi}${url}`, {
+      method,
+      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'manual',
+    });
+  const login = (headers: Record<string, string> = {}, remember = false) =>
+    raw('POST', '/auth/login', headers, { identifier: email, password, remember });
+  const cookieOf = (res: Response) => res.headers.get('set-cookie') ?? '';
+  const tokenOf = (setCookie: string) => /sap_token=([^;]*)/.exec(setCookie)?.[1] ?? '';
+
+  before(async () => {
+    env = (await import('../src/config/env')).env as unknown as MutableEnv;
+    original = { isProduction: env.isProduction, clientOrigins: [...env.clientOrigins] };
+    const { hashPassword } = await import('../src/utils/password');
+    await prisma.user.create({ data: { name: 'Cookie Tester', email, passwordHash: await hashPassword(password), role: 'STUDENT' } });
+  });
+  after(() => {
+    env.isProduction = original.isProduction;
+    env.clientOrigins = original.clientOrigins;
+  });
+
+  test('development cookie: HttpOnly, SameSite=Lax, not Secure, path /, 12 h (30 d with remember me)', async () => {
+    env.isProduction = false;
+    const res = await login();
+    assert.equal(res.status, 200);
+    const c = cookieOf(res);
+    assert.match(c, /sap_token=[^;]+/);
+    assert.match(c, /HttpOnly/i);
+    assert.match(c, /SameSite=Lax/i);
+    assert.doesNotMatch(c, /;\s*Secure/i);
+    assert.doesNotMatch(c, /Partitioned/i);
+    assert.match(c, /Path=\//);
+    assert.match(c, /Max-Age=43200/);
+    assert.match(cookieOf(await login({}, true)), /Max-Age=2592000/);
+  });
+
+  test('production cookie: HttpOnly, SameSite=None, Secure, Partitioned; logout clears with matching attributes', async () => {
+    env.isProduction = true;
+    env.clientOrigins = [FRONTEND];
+    try {
+      const res = await login({ Origin: FRONTEND });
+      assert.equal(res.status, 200);
+      const c = cookieOf(res);
+      assert.match(c, /HttpOnly/i);
+      assert.match(c, /SameSite=None/i);
+      assert.match(c, /;\s*Secure/i);
+      assert.match(c, /Partitioned/i);
+      assert.match(c, /Max-Age=43200/);
+
+      const out = await raw('POST', '/auth/logout', { Origin: FRONTEND, Cookie: `sap_token=${tokenOf(c)}` });
+      assert.equal(out.status, 200);
+      const cleared = cookieOf(out);
+      assert.match(cleared, /sap_token=;/);
+      assert.match(cleared, /Expires=Thu, 01 Jan 1970/);
+      for (const attr of [/HttpOnly/i, /SameSite=None/i, /;\s*Secure/i, /Partitioned/i, /Path=\//]) assert.match(cleared, attr);
+    } finally {
+      env.isProduction = original.isProduction;
+      env.clientOrigins = original.clientOrigins;
+    }
+  });
+
+  test('cookie authenticates requests; invalid, tampered and expired tokens are rejected', async () => {
+    const token = tokenOf(cookieOf(await login()));
+    const me = await raw('GET', '/auth/me', { Cookie: `sap_token=${token}` });
+    assert.equal(me.status, 200);
+    assert.equal(((await me.json()) as { user: { email: string; passwordHash?: string } }).user.email, email);
+
+    assert.equal((await raw('GET', '/auth/me', { Cookie: 'sap_token=not-a-jwt' })).status, 401);
+    assert.equal((await raw('GET', '/auth/me', { Cookie: `sap_token=${token.slice(0, -2)}xx` })).status, 401);
+    const jwt = (await import('jsonwebtoken')).default;
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    const expired = jwt.sign({ userId: user.id, role: 'STUDENT', exp: Math.floor(Date.now() / 1000) - 60 }, process.env.JWT_SECRET as string, { issuer: 'smartattend-pro' });
+    assert.equal((await raw('GET', '/auth/me', { Cookie: `sap_token=${expired}` })).status, 401);
+    assert.equal((await raw('GET', '/auth/me')).status, 401);
+    // Role checks are unchanged: a student cookie is still refused admin routes.
+    assert.equal((await raw('GET', '/students', { Cookie: `sap_token=${token}` })).status, 403);
+  });
+
+  test('credentialed CORS: the configured origin is reflected exactly with credentials; never "*"', async () => {
+    env.isProduction = true;
+    env.clientOrigins = [FRONTEND];
+    try {
+      const preflight = await raw('OPTIONS', '/auth/login', {
+        Origin: FRONTEND,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type',
+      });
+      assert.ok([200, 204].includes(preflight.status));
+      assert.equal(preflight.headers.get('access-control-allow-origin'), FRONTEND);
+      assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
+
+      const res = await login({ Origin: FRONTEND });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('access-control-allow-origin'), FRONTEND);
+      assert.equal(res.headers.get('access-control-allow-credentials'), 'true');
+      assert.notEqual(res.headers.get('access-control-allow-origin'), '*');
+    } finally {
+      env.isProduction = original.isProduction;
+      env.clientOrigins = original.clientOrigins;
+    }
+  });
+
+  test('unauthorized origins: no CORS headers, and state-changing requests are refused (CSRF guard)', async () => {
+    env.isProduction = true;
+    env.clientOrigins = [FRONTEND];
+    try {
+      const preflight = await raw('OPTIONS', '/auth/login', { Origin: EVIL, 'Access-Control-Request-Method': 'POST' });
+      assert.equal(preflight.headers.get('access-control-allow-origin'), null);
+
+      const token = tokenOf(cookieOf(await login({ Origin: FRONTEND })));
+      // A form-style POST with the victim's cookie from another site.
+      const forged = await raw('POST', '/auth/logout', { Origin: EVIL, Cookie: `sap_token=${token}` });
+      assert.equal(forged.status, 403);
+      assert.equal(((await forged.json()) as { error: { code: string } }).error.code, 'ORIGIN_NOT_ALLOWED');
+      assert.equal(cookieOf(forged), '', 'the cookie is not cleared by a forged request');
+      assert.equal((await login({ Origin: EVIL })).status, 403);
+      // Read requests from elsewhere get no CORS headers, so the browser hides the body.
+      const read = await raw('GET', '/auth/me', { Origin: EVIL, Cookie: `sap_token=${token}` });
+      assert.equal(read.headers.get('access-control-allow-origin'), null);
+      // The localhost dev origin is not trusted in production.
+      assert.equal((await login({ Origin: 'http://localhost:5173' })).status, 403);
+      // Requests without an Origin header (curl, health checks, same-origin) still work.
+      assert.equal((await raw('GET', '/health')).status, 200);
+    } finally {
+      env.isProduction = original.isProduction;
+      env.clientOrigins = original.clientOrigins;
+    }
+  });
+
+  test('development keeps working for the Vite dev server on localhost and 127.0.0.1', async () => {
+    env.isProduction = false;
+    for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173']) {
+      const res = await login({ Origin: origin });
+      assert.equal(res.status, 200, origin);
+      assert.equal(res.headers.get('access-control-allow-origin'), origin);
+    }
+  });
+
+  test('existing endpoints stay compatible: register, wrong password, logout without a session', async () => {
+    assert.equal((await raw('POST', '/auth/login', {}, { identifier: email, password: 'wrong' })).status, 401);
+    assert.equal((await raw('POST', '/auth/logout')).status, 200);
+    const reg = await raw('POST', '/auth/register', {}, {
+      name: 'Cookie Student', email: 'cookie.student@test.invalid', password: 'Password123', confirmPassword: 'Password123', role: 'STUDENT', acceptedTerms: true,
+    });
+    assert.equal(reg.status, 201);
+  });
+});
