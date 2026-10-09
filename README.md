@@ -131,7 +131,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
 `client/.env.example` documents one optional client variable
-(`VITE_DEMO_PASSWORD`). `.env` files are gitignored; only the `.env.example`
+(`VITE_API_URL`, the deployed backend's URL). `.env` files are gitignored; only the `.env.example`
 templates are committed.
 
 ---
@@ -1990,6 +1990,27 @@ just by hiding the route. No database changes were needed for Module 10.
   it shows what really occurred.
 
 ---
+
+## Temporary live demo logins
+
+The login page has a "Demo accounts" panel with one login per role, for
+showing the live deployment. **Remove the panel and these accounts before real
+use** — anyone who sees the login page can use them.
+
+| Role | Login ID | Who |
+|---|---|---|
+| Admin | `admin@rcpit.ac.in` | System Administrator |
+| Teacher | `teacher` | Dr. Kiran Eknath Suryavanshi (official DASH faculty record), Chemistry on Fri/Sat 10:00 |
+| Student | `Hrishi` | Mali Hrishikesh Subhash (PRN 251109065) |
+
+They are created in a database (with the minimum official academic records
+they need) by an idempotent, non-destructive script; run it once with the
+production `DATABASE_URL` set in your shell:
+
+```bash
+cd server
+CONFIRM_DEMO_ACCOUNTS=yes npx tsx prisma/live-demo-accounts.ts
+```
 
 ## Demo attendance data (local database only)
 

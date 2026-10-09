@@ -3,17 +3,15 @@ import { cn } from '@/lib/cn';
 import type { Role } from '@/types/auth';
 
 /**
- * One-click fill for the seeded demo accounts, shown in every build so the
- * deployed app can be explored without typing credentials. These credentials
- * exist purely to exercise role-based routing — they are not real institutional
- * accounts. See `server/prisma/seed.ts`.
+ * TEMPORARY demo logins for the live site, at the project owner's request —
+ * one per role, created by server/prisma/live-demo-accounts.ts. Remove this
+ * panel (and those accounts) before real use: anyone who sees the login page
+ * can sign in with them.
  */
-const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD ?? 'Rcpit@2025';
-
-const DEMO_ACCOUNTS: Array<{ role: Role; email: string }> = [
-  { role: 'ADMIN', email: 'admin@rcpit.ac.in' },
-  { role: 'TEACHER', email: 'teacher@rcpit.ac.in' },
-  { role: 'STUDENT', email: 'student@rcpit.ac.in' },
+const DEMO_ACCOUNTS: Array<{ role: Role; label: string; identifier: string; password: string; detail: string }> = [
+  { role: 'ADMIN', label: 'Admin', identifier: 'admin@rcpit.ac.in', password: 'Rcpit@2025', detail: 'admin@rcpit.ac.in' },
+  { role: 'TEACHER', label: 'Teacher', identifier: 'teacher', password: 'teacher', detail: 'Dr. Kiran E. Suryavanshi' },
+  { role: 'STUDENT', label: 'Student', identifier: 'Hrishi', password: 'Hrishi', detail: 'Mali Hrishikesh Subhash' },
 ];
 
 interface DemoAccountsProps {
@@ -38,22 +36,22 @@ export function DemoAccounts({ onSelect, className }: DemoAccountsProps) {
       </div>
 
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        {DEMO_ACCOUNTS.map(({ role, email }) => (
+        {DEMO_ACCOUNTS.map(({ role, label, identifier, password, detail }) => (
           <button
             key={role}
             type="button"
-            onClick={() => onSelect(email, DEMO_PASSWORD)}
+            onClick={() => onSelect(identifier, password)}
             className="rounded-md border border-line-strong bg-surface px-3 py-2 text-left transition-colors hover:border-navy hover:bg-navy-50"
           >
-            <span className="block text-xs font-semibold text-navy">{role}</span>
-            <span className="mt-0.5 block truncate text-[11px] text-muted">{email}</span>
+            <span className="block text-xs font-semibold text-navy">{label}</span>
+            <span className="mt-0.5 block truncate text-[11px] text-muted">{detail}</span>
           </button>
         ))}
       </div>
 
       <p className="mt-3 text-[11px] leading-relaxed text-muted">
-        Seeded demo credentials, not real institutional accounts. Selecting one fills the
-        form; you still sign in against the backend.
+        Temporary demo logins — selecting one fills the form; you still sign in against
+        the backend.
       </p>
     </section>
   );
