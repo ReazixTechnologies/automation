@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { env } from './config/env';
 import { prisma } from './lib/prisma';
+import { ensureDemoAccounts } from './bootstrap/demoAccounts';
 
 async function main(): Promise<void> {
   // Fail fast with a clear message if the database is unreachable, rather than
@@ -12,6 +13,14 @@ async function main(): Promise<void> {
     console.log(`[smartattend] API listening on http://localhost:${env.port}`);
     console.log(`[smartattend] Accepting credentialed requests from ${env.clientOrigin}`);
   });
+
+  // TEMPORARY demo logins (DEMO_ACCOUNTS=on). Runs after the server is up and
+  // never stops it: a failure is logged and the API keeps serving.
+  if (env.demoAccounts) {
+    ensureDemoAccounts(prisma)
+      .then((r) => console.log(`[smartattend] Demo logins ready: admin, teacher (${r.teacher}), student (${r.student}).`))
+      .catch((error) => console.error('[smartattend] Demo logins could not be prepared:', (error as Error).message));
+  }
 
   const shutdown = async (signal: string) => {
     console.log(`\n[smartattend] ${signal} received, shutting down.`);

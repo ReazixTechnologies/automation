@@ -1,0 +1,197 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  AcademicYear,
+  Course,
+  type Department,
+  type Division,
+  type PrismaClient,
+  RecordStatus,
+  Role,
+  type SubjectType,
+} from '@prisma/client';
+import { hashPassword, verifyPassword } from '../utils/password';
+
+/**
+ * TEMPORARY live demo accounts — one per role — at the project owner's request.
+ *
+ *   Admin    admin@rcpit.ac.in   (System Administrator)
+ *   Teacher  username "teacher"  (Dr. Kiran Eknath Suryavanshi — official DASH faculty record)
+ *   Student  username "hrishi"   (Mali Hrishikesh Subhash — real PRN 251109065)
+ *
+ * Also ensures the minimum real academic records they need: the official DASH
+ * department, the FYBTECH common course, academic year 2025-26, the official
+ * Chemistry subject (RCP23FBS103) and Chemistry on Friday/Saturday 10:00–11:00
+ * for the teacher — all read from the official JSON files in prisma/data/.
+ *
+ * Runs at server start-up while DEMO_ACCOUNTS is "on" (see config/env.ts), and
+ * from prisma/live-demo-accounts.ts. Idempotent: upserts and find-then-create
+ * only, nothing is ever deleted, and a password is only re-set when it no
+ * longer matches the demo password. Never logs passwords.
+ *
+ * REMOVE before real use: set DEMO_ACCOUNTS=off (and reset or deactivate the
+ * three accounts in Users & Roles), and delete the login-page panel.
+ */
+
+export const DEMO_ACCOUNTS = {
+  admin: { name: 'System Administrator', email: 'admin@rcpit.ac.in', password: 'Rcpit@2025' },
+  teacher: { email: 'kiran.suryavanshi@rcpit.ac.in', username: 'teacher', password: 'teacher' },
+  student: { prn: '251109065', username: 'hrishi', password: 'Hrishi' },
+};
+const ACCOUNTS = DEMO_ACCOUNTS;
+const SUBJECT_CODE = 'RCP23FBS103'; // Chemistry, Semester I — official FYBTECH course structure
+const ACADEMIC_YEAR = '2025-26';
+const SYLLABUS_URL = 'https://www.rcpit.ac.in/uploads/syllabus/1787307706.pdf';
+
+/** prisma/data, found from the TypeScript source, the compiled build, or the working directory. */
+function dataDir(): string {
+  const candidates = [
+    join(__dirname, '..', '..', 'prisma', 'data'),
+    join(__dirname, '..', '..', '..', 'prisma', 'data'),
+    join(process.cwd(), 'prisma', 'data'),
+  ];
+  const found = candidates.find((dir) => existsSync(join(dir, 'dash-department.json')));
+  if (!found) throw new Error('Official data files (prisma/data) not found.');
+  return found;
+}
+const data = (file: string) => JSON.parse(readFileSync(join(dataDir(), file), 'utf-8'));
+
+interface RealStudent { name: string; prn: string; rollNumber: string; department: Department; division: Division }
+interface OfficialFaculty {
+  officialId: string; name: string; email: string; designation: string; qualification: string;
+  expertise: string | null; experience: string | null; photo: string | null; source: string; sourceUrl: string; sourceVerifiedAt: string;
+}
+interface OfficialSubject {
+  code: string; name: string; semester: number; credits: number; subjectType: SubjectType; courseCategory: string | null;
+  teachingScheme: string | null; source: string; sourceUrl: string; sourceVerifiedAt: string;
+}
+
+/** Hash only when the stored password doesn't already match — keeps start-up fast and avoids needless writes. */
+async function passwordUpdate(existingHash: string | undefined, password: string) {
+  if (existingHash && (await verifyPassword(password, existingHash))) return {};
+  return { passwordHash: await hashPassword(password) };
+}
+
+export interface DemoAccountsResult {
+  admin: string;
+  teacher: string;
+  student: string;
+  prn: string;
+  timetableCreated: number;
+}
+
+export async function ensureDemoAccounts(prisma: PrismaClient): Promise<DemoAccountsResult> {
+  // --- Academic structure (official values) ----------------------------
+  const d = data('dash-department.json');
+  const department = await prisma.academicDepartment.upsert({
+    where: { code: d.code },
+    update: {},
+    create: {
+      code: d.code, name: d.name, description: d.description, establishedYear: d.establishedYear, intake: d.intake,
+      headOfDepartment: d.headOfDepartment, status: RecordStatus.ACTIVE,
+      source: d.source, sourceUrl: d.sourceUrl, sourceVerifiedAt: new Date(d.sourceVerifiedAt),
+    },
+  });
+  const course = await prisma.academicCourse.upsert({
+    where: { departmentId_code: { departmentId: department.id, code: 'FYBTECH' } },
+    update: {},
+    create: {
+      name: 'First Year B.Tech (Common to All Branches)', code: 'FYBTECH', departmentId: department.id, durationYears: 1,
+      status: RecordStatus.ACTIVE, source: 'RCPIT Official Website', sourceUrl: SYLLABUS_URL, sourceVerifiedAt: new Date('2026-09-12'),
+    },
+  });
+  const year = await prisma.academicSession.upsert({
+    where: { label: ACADEMIC_YEAR },
+    update: {},
+    create: {
+      label: ACADEMIC_YEAR, status: RecordStatus.ACTIVE,
+      source: 'RCPIT Official Website', sourceUrl: SYLLABUS_URL, sourceVerifiedAt: new Date('2026-09-12'),
+    },
+  });
+  const s = (data('dash-subjects.json') as OfficialSubject[]).find((x) => x.code === SUBJECT_CODE);
+  if (!s) throw new Error(`Subject ${SUBJECT_CODE} not found in prisma/data/dash-subjects.json.`);
+  const subject = await prisma.academicSubject.upsert({
+    where: { courseId_code: { courseId: course.id, code: s.code } },
+    update: {},
+    create: {
+      name: s.name, code: s.code, departmentId: department.id, courseId: course.id, semester: s.semester, credits: s.credits,
+      subjectType: s.subjectType, courseCategory: s.courseCategory, teachingScheme: s.teachingScheme, status: RecordStatus.ACTIVE,
+      source: s.source, sourceUrl: s.sourceUrl, sourceVerifiedAt: new Date(s.sourceVerifiedAt),
+    },
+  });
+
+  // --- Admin ------------------------------------------------------------
+  const existingAdmin = await prisma.user.findUnique({ where: { email: ACCOUNTS.admin.email } });
+  const admin = await prisma.user.upsert({
+    where: { email: ACCOUNTS.admin.email },
+    update: { role: Role.ADMIN, isActive: true, ...(await passwordUpdate(existingAdmin?.passwordHash, ACCOUNTS.admin.password)) },
+    create: { name: ACCOUNTS.admin.name, email: ACCOUNTS.admin.email, role: Role.ADMIN, isActive: true, passwordHash: await hashPassword(ACCOUNTS.admin.password) },
+  });
+
+  // --- Teacher: the official faculty record ------------------------------
+  const f = (data('dash-faculty.json') as OfficialFaculty[]).find((x) => x.email.toLowerCase() === ACCOUNTS.teacher.email);
+  if (!f) throw new Error(`Faculty ${ACCOUNTS.teacher.email} not found in prisma/data/dash-faculty.json.`);
+  const existingTeacher = await prisma.user.findUnique({ where: { email: ACCOUNTS.teacher.email } });
+  const teacherUser = await prisma.user.upsert({
+    where: { email: ACCOUNTS.teacher.email },
+    update: { username: ACCOUNTS.teacher.username, role: Role.TEACHER, isActive: true, ...(await passwordUpdate(existingTeacher?.passwordHash, ACCOUNTS.teacher.password)) },
+    create: {
+      name: f.name, email: ACCOUNTS.teacher.email, username: ACCOUNTS.teacher.username, role: Role.TEACHER, isActive: true,
+      passwordHash: await hashPassword(ACCOUNTS.teacher.password),
+    },
+  });
+  const teacher = await prisma.teacher.upsert({
+    where: { employeeId: f.officialId },
+    update: { status: RecordStatus.ACTIVE },
+    create: {
+      userId: teacherUser.id, employeeId: f.officialId, departmentId: department.id, designation: f.designation,
+      qualification: f.qualification, specialization: f.expertise, experience: f.experience, mobile: null, profilePhoto: f.photo,
+      status: RecordStatus.ACTIVE, source: f.source, sourceUrl: f.sourceUrl, sourceVerifiedAt: new Date(f.sourceVerifiedAt),
+    },
+  });
+
+  // --- Student: the real PRN record ------------------------------------
+  const roster = data('rcpit-students-2025-26.json') as RealStudent[];
+  const index = roster.findIndex((x) => x.prn === ACCOUNTS.student.prn);
+  const st = roster[index];
+  if (!st) throw new Error(`PRN ${ACCOUNTS.student.prn} not found in prisma/data/rcpit-students-2025-26.json.`);
+  // Same deterministic placeholder contact fields the dev seed generates (not real personal data).
+  const email = `${st.name.toLowerCase().replace(/\s+/g, '.')}.${st.rollNumber.toLowerCase()}@students.rcpit.ac.in`;
+  const cities = ['Shirpur', 'Dhule', 'Nandurbar', 'Jalgaon', 'Amalner', 'Sindkheda'];
+  const existingStudent = await prisma.user.findUnique({ where: { email } });
+  const studentUser = await prisma.user.upsert({
+    where: { email },
+    update: { username: ACCOUNTS.student.username, role: Role.STUDENT, isActive: true, ...(await passwordUpdate(existingStudent?.passwordHash, ACCOUNTS.student.password)) },
+    create: {
+      name: st.name, email, username: ACCOUNTS.student.username, role: Role.STUDENT, isActive: true,
+      passwordHash: await hashPassword(ACCOUNTS.student.password),
+    },
+  });
+  await prisma.student.upsert({
+    where: { prn: st.prn },
+    update: { enrollmentStatus: 'ACTIVE' },
+    create: {
+      userId: studentUser.id, prn: st.prn, rollNumber: st.rollNumber, department: st.department, course: Course.BTECH,
+      year: AcademicYear.FIRST, division: st.division, mobile: `9${String(700000000 + index * 11).padStart(9, '0')}`,
+      dateOfBirth: new Date(Date.UTC(new Date().getUTCFullYear() - 18, index % 12, (index % 27) + 1)),
+      address: `${cities[index % cities.length]}, Maharashtra`, enrollmentStatus: 'ACTIVE',
+    },
+  });
+
+  // --- The teacher's Chemistry classes (first year, all divisions) -------
+  let created = 0;
+  for (const dayOfWeek of ['FRIDAY', 'SATURDAY'] as const) {
+    const existing = await prisma.timetable.findFirst({ where: { teacherId: teacher.id, subjectId: subject.id, dayOfWeek, startTime: '10:00' } });
+    if (existing) continue;
+    await prisma.timetable.create({
+      data: {
+        departmentId: department.id, courseId: course.id, yearOfStudy: AcademicYear.FIRST, semester: subject.semester,
+        subjectId: subject.id, teacherId: teacher.id, academicSessionId: year.id, dayOfWeek,
+        startTime: '10:00', endTime: '11:00', status: RecordStatus.ACTIVE,
+      },
+    });
+    created += 1;
+  }
+
+  return { admin: admin.email, teacher: teacherUser.name, student: studentUser.name, prn: st.prn, timetableCreated: created };
+}

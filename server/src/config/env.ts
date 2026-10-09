@@ -107,6 +107,10 @@ export const env = {
   attendanceWarningThreshold: positiveInt('ATTENDANCE_WARNING_THRESHOLD', 65, 100),
   // A percentage over fewer completed classes than this gets no status or warning.
   attendanceMinSessionsForStatus: positiveInt('ATTENDANCE_MIN_SESSIONS_FOR_STATUS', 3, 1000),
+
+  // TEMPORARY: create/repair the three live demo logins at start-up
+  // (src/bootstrap/demoAccounts.ts). Set to "off" before real use.
+  demoAccounts: oneOf('DEMO_ACCOUNTS', ['on', 'off'] as const, 'on') === 'on',
 } as const;
 
 if (env.attendanceWarningThreshold > env.attendanceGoodThreshold) {

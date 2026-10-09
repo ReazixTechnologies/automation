@@ -2003,9 +2003,12 @@ use** — anyone who sees the login page can use them.
 | Teacher | `teacher` | Dr. Kiran Eknath Suryavanshi (official DASH faculty record), Chemistry on Fri/Sat 10:00 |
 | Student | `Hrishi` | Mali Hrishikesh Subhash (PRN 251109065) |
 
-They are created in a database (with the minimum official academic records
-they need) by an idempotent, non-destructive script; run it once with the
-production `DATABASE_URL` set in your shell:
+**The API creates (or repairs) them automatically every time it starts**
+while `DEMO_ACCOUNTS` is `on` (the default for now), together with the minimum
+official academic records they need — idempotent and non-destructive
+(`server/src/bootstrap/demoAccounts.ts`). To stop: set `DEMO_ACCOUNTS=off` on
+Render, deactivate the three accounts in Users & Roles, and remove the panel.
+The same setup can also be run manually against any database:
 
 ```bash
 cd server
