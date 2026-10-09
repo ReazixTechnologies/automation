@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { AdminProfileMenu } from '@/components/layout/AdminProfileMenu';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { Breadcrumb } from '@/components/layout/Breadcrumb';
 import { RCPITBranding } from '@/components/branding/RCPITBranding';
@@ -30,7 +31,10 @@ export function AdminLayout() {
             <RCPITBranding size="sm" />
           </div>
 
-          <AdminProfileMenu />
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <AdminProfileMenu />
+          </div>
         </div>
         <div className="border-t border-line/60 px-4 py-2 sm:px-6">
           <Breadcrumb />

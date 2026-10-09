@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/apiError';
 import { badRequestFrom, requireParam } from '../../shared/controllerHelpers';
 import { recordAuditLog } from '../../shared/auditLog';
+import { passwordResetByAdmin } from '../notifications/notifications.events';
 import { listUsersQuerySchema, updateUserStatusSchema } from './users.schemas';
 import { getUserById, listUsers, resetUserPassword, updateUserStatus } from './users.service';
 
@@ -56,5 +57,6 @@ export async function resetPassword(req: Request, res: Response): Promise<void> 
     description: `Reset the sign-in password for ${user.name}.`,
   });
 
+  await passwordResetByAdmin(user.id, requestingUser);
   res.status(200).json({ user, temporaryPassword, message: 'Password reset successfully.' });
 }

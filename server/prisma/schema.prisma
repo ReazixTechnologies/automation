@@ -26,6 +26,9 @@ model User {
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
+  // Optional short sign-in name (stored lowercase), accepted by the login
+  // form as an alternative to the email address. Null for most accounts.
+  username     String?  @unique
   passwordHash String
   role         Role     @default(STUDENT)
   isActive     Boolean  @default(true)
@@ -40,6 +43,10 @@ model User {
   teacher Teacher?
 
   auditLogs AuditLog[]
+
+  // Module 9 — Notifications & Alerts.
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
 
   @@index([role])
   @@map("users")
@@ -413,6 +420,8 @@ model Timetable {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  attendanceSessions AttendanceSession[]
+
   @@index([departmentId])
   @@index([courseId])
   @@index([divisionId])
@@ -427,12 +436,11 @@ model Timetable {
 // ---------------------------------------------------------------------------
 // Admin Panel — audit logs and attendance infrastructure
 //
-// AttendanceSession/AttendanceRecord exist only as the real, empty-until-used
-// foundation Module 5 (Dynamic QR Attendance) will build on — no create/live
-// workflow is implemented here, only read access for the admin panel's
-// "Attendance Sessions" / "Attendance Records" pages, matching README →
-// "Official data policy": nothing is seeded, "No data available" until a
-// real session/record exists.
+// AttendanceSession/AttendanceRecord were added by the Admin Panel as empty
+// infrastructure; Module 5 (Dynamic QR Attendance) now creates real rows in
+// them through the teacher/student QR workflow. Nothing is seeded — "No data
+// available" until a real session/record exists (README → "Official data
+// policy").
 // ---------------------------------------------------------------------------
 
 model AuditLog {
@@ -457,9 +465,13 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+// OPEN is the existing "accepting attendance" state. EXPIRED (Module 5) is
+// set lazily by the server once `expiresAt` has passed; CLOSED means the
+// teacher (or an admin) ended it early.
 enum AttendanceSessionStatus {
   OPEN
   CLOSED
+  EXPIRED
 }
 
 enum AttendanceStatus {
@@ -487,11 +499,34 @@ model AttendanceSession {
 
   status AttendanceSessionStatus @default(OPEN)
 
+  // Module 5 — Dynamic QR Attendance. Every column below is nullable (or
+  // defaulted) so the migration is purely additive.
+  //
+  // The timetable entry this session was started from. Subject/teacher/
+  // division above are snapshotted from it at start time.
+  timetableId String?
+  timetable   Timetable? @relation(fields: [timetableId], references: [id], onDelete: Restrict)
+
+  // Server-authoritative lifetime. A session past `expiresAt` never accepts
+  // attendance, whether or not its status has been flipped to EXPIRED yet.
+  startedAt DateTime  @default(now())
+  expiresAt DateTime?
+  closedAt  DateTime?
+
+  // Current QR rotation. Only a random nonce is stored — the QR token itself
+  // is an HMAC of (session id, nonce) under a server-side key, so a database
+  // read alone cannot forge a valid token. Rotating replaces the nonce, which
+  // invalidates the previous QR immediately.
+  qrNonce     String?
+  qrIssuedAt  DateTime?
+  qrExpiresAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   records AttendanceRecord[]
 
+  @@index([timetableId])
   @@index([subjectId])
   @@index([teacherId])
   @@index([divisionId])
@@ -519,5 +554,67 @@ model AttendanceRecord {
   @@unique([sessionId, studentId])
   @@index([sessionId])
   @@index([studentId])
+  // Module 6 — "records today" counts and the newest-first admin list.
+  @@index([markedAt])
   @@map("attendance_records")
+}
+
+// ---------------------------------------------------------------------------
+// Module 9 — Notifications & Alerts
+//
+// In-app notifications only — every row is written by a real server-side
+// event (attendance committed, session expired, timetable changed, password
+// reset, …), never by a page load. Nothing is seeded.
+// ---------------------------------------------------------------------------
+
+enum NotificationType {
+  ATTENDANCE
+  SESSION
+  ACADEMIC
+  SYSTEM
+  SECURITY
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  recipientId String
+  recipient   User             @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  title       String
+  message     String
+  // An in-app path built by the server (never user input), e.g. "/student/attendance/history".
+  linkPath    String?
+
+  relatedEntityType String?
+  relatedEntityId   String?
+
+  // A stable identifier for the business event, so processing the same event
+  // twice (retries, polling, double clicks) can never notify twice.
+  dedupeKey String
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  @@unique([recipientId, dedupeKey])
+  @@index([recipientId, readAt])
+  @@index([recipientId, createdAt])
+  @@map("notifications")
+}
+
+// One row per user, created on first save; absent = all defaults (on).
+// Security notices are mandatory and have no switch.
+model NotificationPreference {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  attendanceConfirmations Boolean @default(true)
+  lowAttendanceWarnings   Boolean @default(true)
+  sessionUpdates          Boolean @default(true)
+  timetableChanges        Boolean @default(true)
+  academicUpdates         Boolean @default(true)
+
+  updatedAt DateTime @updatedAt
+
+  @@map("notification_preferences")
 }

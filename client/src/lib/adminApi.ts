@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, type RequestOptions } from '@/lib/api';
 import type {
   AdminUser,
   AttendanceRecordListQuery,
@@ -7,7 +7,9 @@ import type {
   AttendanceSessionListResult,
   AuditLogListQuery,
   AuditLogListResult,
+  DashboardOverview,
   DashboardStats,
+  OverviewFilters,
   UserListQuery,
   UserListResult,
 } from '@/types/admin';
@@ -25,6 +27,9 @@ function toSearchParams(query: object): string {
 export const dashboardApi = {
   getStats: () => api.get<DashboardStats>('/dashboard/stats'),
   getRecentActivity: () => api.get<{ logs: AuditLogListResult['logs'] }>('/dashboard/recent-activity'),
+  // Module 10 — the filtered overview; every figure comes from the database.
+  getOverview: (filters: OverviewFilters, options?: RequestOptions) =>
+    api.get<DashboardOverview>(`/dashboard/overview${toSearchParams(filters)}`, options),
 };
 
 export const usersApi = {

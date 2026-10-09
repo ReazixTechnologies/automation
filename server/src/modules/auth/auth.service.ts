@@ -63,20 +63,15 @@ export async function registerUser(input: RegisterInput): Promise<RegisterResult
 export async function authenticateUser(input: LoginInput): Promise<SafeUser> {
   const identifier = input.identifier.trim().toLowerCase();
 
-  // PRN sign-in depends on the Student record that arrives with Module 2.
-  // Say so plainly rather than pretending the lookup failed.
-  if (!identifier.includes('@')) {
-    throw ApiError.badRequest(
-      'PRN sign-in is not available yet. Please sign in with your institutional email address.',
-      { identifier: 'Please sign in with your email address.' },
-    );
-  }
-
-  const user = await prisma.user.findUnique({ where: { email: identifier } });
+  // An identifier with "@" is an email; anything else is the account's
+  // optional username (stored lowercase, so sign-in is case-insensitive).
+  const user = identifier.includes('@')
+    ? await prisma.user.findUnique({ where: { email: identifier } })
+    : await prisma.user.findUnique({ where: { username: identifier } });
 
   // Same message for "no such account" and "wrong password" so the endpoint
-  // cannot be used to discover which emails are registered.
-  const invalidCredentials = ApiError.unauthorized('Invalid email or password.');
+  // cannot be used to discover which emails/usernames are registered.
+  const invalidCredentials = ApiError.unauthorized('Invalid email, username or password.');
 
   if (!user) {
     // Burn a comparable amount of time so response timing does not reveal

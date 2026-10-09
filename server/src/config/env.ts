@@ -20,6 +20,24 @@ function optional(key: string, fallback: string): string {
   return value && value.trim() !== '' ? value.trim() : fallback;
 }
 
+/** Reads a positive integer, falling back when unset and failing loudly when malformed. */
+function positiveInt(key: string, fallback: number, max: number): number {
+  const raw = optional(key, String(fallback));
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > max) {
+    throw new Error(`Environment variable "${key}" must be a whole number between 1 and ${max}.`);
+  }
+  return value;
+}
+
+function oneOf<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  const value = optional(key, fallback);
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new Error(`Environment variable "${key}" must be one of: ${allowed.join(', ')}.`);
+  }
+  return value as T;
+}
+
 const jwtSecret = required('JWT_SECRET');
 
 if (jwtSecret.length < 32) {
@@ -36,4 +54,28 @@ export const env = {
   jwtRememberExpiresIn: optional('JWT_REMEMBER_EXPIRES_IN', '30d'),
   clientOrigin: optional('CLIENT_ORIGIN', 'http://localhost:5173'),
   seedDemoPassword: optional('SEED_DEMO_PASSWORD', 'Rcpit@2025'),
+
+  // Module 5 — Dynamic QR Attendance.
+  attendanceSessionMinutes: positiveInt('ATTENDANCE_SESSION_MINUTES', 10, 180),
+  attendanceQrRotationSeconds: positiveInt('ATTENDANCE_QR_ROTATION_SECONDS', 15, 300),
+  // The institute's wall clock: decides which weekday "today" is when a
+  // teacher starts a class, and which calendar date the session belongs to.
+  attendanceTimeZone: optional('ATTENDANCE_TIME_ZONE', 'Asia/Kolkata'),
+
+  // Modules 6/7 — who is *expected* at a class (the attendance denominator).
+  //   strict    — only explicit student↔class links count; none exist yet, so
+  //               totals, absences and percentages are "Not available".
+  //   year-wide — a class scheduled with no division is attended by every
+  //               active student of that year of study (FYBTECH is "Common to
+  //               All Branches"). An institutional policy choice, not a fact.
+  attendanceRosterPolicy: oneOf('ATTENDANCE_ROSTER_POLICY', ['strict', 'year-wide'] as const, 'strict'),
+  // Module 7 — dashboard colour bands. Suggested defaults, NOT verified RCPIT rules.
+  attendanceGoodThreshold: positiveInt('ATTENDANCE_GOOD_THRESHOLD', 75, 100),
+  attendanceWarningThreshold: positiveInt('ATTENDANCE_WARNING_THRESHOLD', 65, 100),
+  // A percentage over fewer completed classes than this gets no status or warning.
+  attendanceMinSessionsForStatus: positiveInt('ATTENDANCE_MIN_SESSIONS_FOR_STATUS', 3, 1000),
 } as const;
+
+if (env.attendanceWarningThreshold > env.attendanceGoodThreshold) {
+  throw new Error('ATTENDANCE_WARNING_THRESHOLD must not be greater than ATTENDANCE_GOOD_THRESHOLD.');
+}

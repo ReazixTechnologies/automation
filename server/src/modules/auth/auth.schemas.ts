@@ -67,13 +67,12 @@ export const changePasswordSchema = z
   });
 
 export const loginSchema = z.object({
-  // Labelled "Email / PRN" in the UI. PRN lookup needs the Student record
-  // introduced in Module 2, so today only an email resolves to an account.
+  // An email address, or the account's optional username.
   identifier: z
-    .string({ required_error: 'Please enter your email.' })
+    .string({ required_error: 'Please enter your email or username.' })
     .trim()
-    .min(1, 'Please enter your email.')
-    .max(120, 'Please enter a valid email address.'),
+    .min(1, 'Please enter your email or username.')
+    .max(120, 'Please enter a valid email or username.'),
   password: z.string({ required_error: 'Please enter your password.' }).min(1, 'Please enter your password.'),
   remember: z.boolean().optional().default(false),
 });

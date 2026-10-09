@@ -3,6 +3,7 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, X } from 'lucide-react';
 import { PortalSidebar, type PortalNavItem } from '@/components/layout/PortalSidebar';
 import { RCPITBranding } from '@/components/branding/RCPITBranding';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { Button } from '@/components/ui/Button';
 import { ROLE_CONFIG } from '@/config/roles';
 import { useAuth } from '@/hooks/useAuth';
@@ -38,7 +39,7 @@ export function PortalLayout({ role, navItems }: PortalLayoutProps) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-sm print:hidden">
         <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2">
             <button
@@ -52,7 +53,8 @@ export function PortalLayout({ role, navItems }: PortalLayoutProps) {
             <RCPITBranding size="sm" />
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <NotificationBell />
             <div className="hidden text-right sm:block">
               <p className="text-sm font-semibold leading-tight text-ink">{user?.name}</p>
               <p className="text-[11px] leading-tight text-muted">
@@ -69,7 +71,7 @@ export function PortalLayout({ role, navItems }: PortalLayoutProps) {
       </header>
 
       <div className="mx-auto flex w-full max-w-7xl flex-1 items-start gap-6 px-4 py-6 sm:px-6 sm:py-8">
-        <aside className="sticky top-[73px] hidden w-60 shrink-0 rounded-[--radius-card] border border-line bg-surface lg:block">
+        <aside className="sticky top-[73px] hidden w-60 shrink-0 rounded-[--radius-card] border border-line bg-surface lg:block print:!hidden">
           <PortalSidebar items={navItems} />
         </aside>
 

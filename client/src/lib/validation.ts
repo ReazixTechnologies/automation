@@ -7,11 +7,8 @@ import { z } from 'zod';
  */
 
 export const loginFormSchema = z.object({
-  identifier: z
-    .string()
-    .trim()
-    .min(1, 'Please enter your email.')
-    .email('Please enter a valid email address.'),
+  // An email address, or the account's optional username.
+  identifier: z.string().trim().min(1, 'Please enter your email or username.').max(120),
   password: z.string().min(1, 'Please enter your password.'),
   remember: z.boolean(),
 });

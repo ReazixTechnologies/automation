@@ -37,3 +37,29 @@ export function findNextClass(entries: TimetableEntry[], now = new Date()): Time
 
   return null;
 }
+
+/**
+ * The next `limit` classes from now — the rest of today, then following days
+ * of the week. Only ever returns real timetable entries (Module 7 dashboard).
+ */
+export function upcomingClasses(
+  entries: TimetableEntry[],
+  limit: number,
+  now = new Date(),
+): Array<{ entry: TimetableEntry; dayOffset: number }> {
+  const today = todayAsDayOfWeek(now);
+  const nowTime = currentTimeHHmm(now);
+  const todayIndex = DAYS_OF_WEEK.indexOf(today);
+  const result: Array<{ entry: TimetableEntry; dayOffset: number }> = [];
+
+  for (let offset = 0; offset < 7 && result.length < limit; offset += 1) {
+    const day = DAYS_OF_WEEK[(todayIndex + offset) % 7];
+    if (!day) continue;
+    for (const entry of classesForDay(entries, day)) {
+      if (offset === 0 && entry.startTime <= nowTime) continue;
+      result.push({ entry, dayOffset: offset });
+      if (result.length >= limit) break;
+    }
+  }
+  return result;
+}

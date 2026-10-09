@@ -2,6 +2,8 @@ import type { Request, Response } from 'express';
 import { ApiError } from '../../utils/apiError';
 import { badRequestFrom, requireParam } from '../../shared/controllerHelpers';
 import { recordAuditLog } from '../../shared/auditLog';
+import { prisma } from '../../lib/prisma';
+import { inBackground, timetableChanged } from '../notifications/notifications.events';
 import {
   createTimetableSchema,
   listTimetableQuerySchema,
@@ -39,6 +41,7 @@ export async function create(req: Request, res: Response): Promise<void> {
   if (!parsed.success) throw badRequestFrom(parsed.error);
 
   const entry = await createTimetable(parsed.data);
+  inBackground(timetableChanged('created', entry));
   await recordAuditLog({
     user: req.user ?? null,
     action: 'TIMETABLE_CREATED',
@@ -53,7 +56,10 @@ export async function update(req: Request, res: Response): Promise<void> {
   const parsed = updateTimetableSchema.safeParse(req.body);
   if (!parsed.success) throw badRequestFrom(parsed.error);
 
-  const entry = await updateTimetable(requireParam(req, 'id'), parsed.data);
+  const id = requireParam(req, 'id');
+  const before = await prisma.timetable.findUnique({ where: { id }, select: { teacherId: true } });
+  const entry = await updateTimetable(id, parsed.data);
+  inBackground(timetableChanged('updated', entry, before?.teacherId));
   await recordAuditLog({
     user: req.user ?? null,
     action: 'TIMETABLE_UPDATED',
@@ -70,6 +76,7 @@ export async function updateStatus(req: Request, res: Response): Promise<void> {
 
   const entry = await updateTimetableStatus(requireParam(req, 'id'), parsed.data);
   const isActive = parsed.data.status === 'ACTIVE';
+  inBackground(timetableChanged(isActive ? 'reactivated' : 'deactivated', entry));
   const message = isActive ? 'Schedule reactivated successfully.' : 'Schedule deactivated successfully.';
   await recordAuditLog({
     user: req.user ?? null,

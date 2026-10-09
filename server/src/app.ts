@@ -17,6 +17,7 @@ import { usersRouter } from './modules/users/users.routes';
 import { auditLogsRouter } from './modules/audit-logs/audit-logs.routes';
 import { attendanceRouter } from './modules/attendance/attendance.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
+import { notificationsRouter } from './modules/notifications/notifications.routes';
 
 export function createApp() {
   const app = express();
@@ -45,6 +46,12 @@ export function createApp() {
         '03-faculty-academic-management',
         '04-timetable-scheduling',
         'admin-panel',
+        '05-dynamic-qr-attendance',
+        '06-live-attendance-monitoring',
+        '07-student-attendance-dashboard',
+        '08-teacher-dashboard-reports',
+        '09-notifications-alerts',
+        '10-admin-dashboard',
       ],
     });
   });
@@ -63,6 +70,7 @@ export function createApp() {
   app.use('/api/audit-logs', auditLogsRouter);
   app.use('/api/attendance', attendanceRouter);
   app.use('/api/dashboard', dashboardRouter);
+  app.use('/api/notifications', notificationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -68,10 +68,10 @@ export interface AuditLogListResult {
 }
 
 // ---------------------------------------------------------------------------
-// Attendance (infrastructure only — see README)
+// Attendance — written by Module 5's QR workflow, read here by the admin panel
 // ---------------------------------------------------------------------------
 
-export const ATTENDANCE_SESSION_STATUSES = ['OPEN', 'CLOSED'] as const;
+export const ATTENDANCE_SESSION_STATUSES = ['OPEN', 'CLOSED', 'EXPIRED'] as const;
 export type AttendanceSessionStatus = (typeof ATTENDANCE_SESSION_STATUSES)[number];
 
 export const ATTENDANCE_STATUSES = ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] as const;
@@ -85,8 +85,13 @@ export interface AttendanceSessionEntry {
   date: string;
   startTime: string;
   endTime: string;
+  classroom: string | null;
   status: AttendanceSessionStatus;
+  startedAt: string;
+  expiresAt: string | null;
+  closedAt: string | null;
   presentCount: number;
+  lastMarkedAt: string | null;
   createdAt: string;
 }
 
@@ -97,6 +102,7 @@ export interface AttendanceSessionListQuery {
   divisionId?: string;
   date?: string;
   status?: AttendanceSessionStatus;
+  sort?: 'newest' | 'oldest' | 'most-present' | 'subject';
   page?: number;
   pageSize?: number;
 }
@@ -120,6 +126,7 @@ export interface AttendanceRecordEntry {
 export interface AttendanceRecordListQuery {
   search?: string;
   studentId?: string;
+  sessionId?: string;
   subjectId?: string;
   teacherId?: string;
   date?: string;
@@ -152,4 +159,58 @@ export interface DashboardStats {
   todayAttendanceRecords: number;
   totalUsers: number;
   activeUsers: number;
+}
+
+// ---------------------------------------------------------------------------
+// Module 10 — Admin Dashboard overview (GET /api/dashboard/overview)
+// ---------------------------------------------------------------------------
+
+export interface OverviewFilters {
+  from: string;
+  to: string;
+  subjectId?: string;
+}
+
+export interface AttendanceAggregate {
+  completedSessions: number;
+  /** PRESENT/LATE records — always exact. */
+  attendedMarks: number;
+  /** Null when no session in scope has a known roster. */
+  eligibleMarks: number | null;
+  percentage: number | null;
+}
+
+export interface DashboardOverview {
+  generatedAt: string;
+  timeZone: string;
+  filters: OverviewFilters & { subject: { id: string; name: string; code: string } | null };
+  policy: { rosterPolicy: 'strict' | 'year-wide'; goodThreshold: number; warningThreshold: number; minSessionsForStatus: number };
+  inventory: {
+    students: { total: number; active: number };
+    faculty: { total: number; active: number; withSignIn: number };
+    subjects: { total: number; active: number };
+    departments: number;
+    courses: number;
+    academicYears: { total: number; active: string | null };
+    divisions: { total: number; active: number };
+    activeTimetableEntries: number;
+  };
+  today: AttendanceAggregate & { date: string; activeSessions: number; records: number };
+  period: AttendanceAggregate & {
+    records: number;
+    statusCounts: Record<'PRESENT' | 'LATE' | 'EXCUSED' | 'ABSENT', number>;
+    daily: Array<AttendanceAggregate & { date: string }>;
+    subjects: Array<AttendanceAggregate & { subject: { id: string; name: string; code: string; semester: number } }>;
+  };
+  lowAttendance:
+    | {
+        available: true;
+        total: number;
+        preview: Array<{
+          student: { id: string; name: string; prn: string; department: string; division: string };
+          subject: { id: string; name: string; code: string };
+          tally: { attended: number; eligible: number | null; percentage: number | null };
+        }>;
+      }
+    | { available: false; reason: string };
 }

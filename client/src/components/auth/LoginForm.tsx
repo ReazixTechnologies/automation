@@ -94,13 +94,15 @@ export function LoginForm() {
 
       <form onSubmit={onSubmit} noValidate className="mt-6 flex flex-col gap-4">
         <TextField
-          label="Email / PRN"
-          type="email"
+          label="Email / Username"
+          type="text"
+          autoCapitalize="none"
           autoComplete="username"
-          placeholder="you@rcpit.ac.in"
+          spellCheck={false}
+          placeholder="you@rcpit.ac.in or username"
           icon={<Mail className="size-4" />}
           error={errors.identifier?.message}
-          hint="PRN sign-in arrives with student records in Module 2."
+          hint="Your institutional email, or the username your administrator set for you."
           {...register('identifier')}
         />
 

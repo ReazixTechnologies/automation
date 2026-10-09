@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import {
+  Radio,
   Activity,
   BookOpen,
   Building2,
@@ -58,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Attendance',
     items: [
+      { label: 'Live Monitor', to: '/admin/attendance/live', icon: Radio },
       { label: 'Sessions', to: '/admin/attendance/sessions', icon: ClipboardCheck },
       { label: 'Records', to: '/admin/attendance/records', icon: ClipboardList },
     ],

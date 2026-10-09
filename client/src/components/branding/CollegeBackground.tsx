@@ -16,7 +16,7 @@ export function CollegeBackground() {
   const [hasPhoto, setHasPhoto] = useState(true);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden print:hidden">
       <div className="absolute inset-0 bg-canvas" />
 
       {hasPhoto && (

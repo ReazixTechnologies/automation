@@ -1,11 +1,13 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import type { ListAttendanceRecordsQuery, ListAttendanceSessionsQuery } from './attendance.schemas';
+import { expireStaleSessions, lastMarkedAtBySession } from './attendance.live.service';
 
 const SESSION_INCLUDE = {
   subject: true,
   teacher: { include: { user: true } },
   division: true,
+  timetable: true,
   _count: { select: { records: { where: { status: 'PRESENT' } } } },
 } satisfies Prisma.AttendanceSessionInclude;
 
@@ -19,12 +21,18 @@ export interface AttendanceSessionDTO {
   date: string;
   startTime: string;
   endTime: string;
+  classroom: string | null;
   status: SessionWithRelations['status'];
+  startedAt: string;
+  expiresAt: string | null;
+  closedAt: string | null;
+  /** Counted from real PRESENT attendance records, never stored separately. */
   presentCount: number;
+  lastMarkedAt: string | null;
   createdAt: string;
 }
 
-function toSessionDTO(session: SessionWithRelations): AttendanceSessionDTO {
+function toSessionDTO(session: SessionWithRelations, lastMarkedAt: Date | undefined): AttendanceSessionDTO {
   return {
     id: session.id,
     subject: { id: session.subject.id, name: session.subject.name, code: session.subject.code },
@@ -33,8 +41,13 @@ function toSessionDTO(session: SessionWithRelations): AttendanceSessionDTO {
     date: session.date.toISOString(),
     startTime: session.startTime,
     endTime: session.endTime,
+    classroom: session.timetable?.classroom ?? null,
     status: session.status,
+    startedAt: session.startedAt.toISOString(),
+    expiresAt: session.expiresAt?.toISOString() ?? null,
+    closedAt: session.closedAt?.toISOString() ?? null,
     presentCount: session._count.records,
+    lastMarkedAt: lastMarkedAt?.toISOString() ?? null,
     createdAt: session.createdAt.toISOString(),
   };
 }
@@ -44,7 +57,17 @@ export interface AttendanceSessionListResult {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
+const SESSION_SORTS: Record<ListAttendanceSessionsQuery['sort'], Prisma.AttendanceSessionOrderByWithRelationInput[]> = {
+  newest: [{ startedAt: 'desc' }],
+  oldest: [{ startedAt: 'asc' }],
+  'most-present': [{ records: { _count: 'desc' } }, { startedAt: 'desc' }],
+  subject: [{ subject: { name: 'asc' } }, { startedAt: 'desc' }],
+};
+
 export async function listAttendanceSessions(query: ListAttendanceSessionsQuery): Promise<AttendanceSessionListResult> {
+  // So the status column and filter reflect reality, not a deadline nobody has checked yet.
+  await expireStaleSessions();
+
   const where: Prisma.AttendanceSessionWhereInput = {};
   if (query.subjectId) where.subjectId = query.subjectId;
   if (query.teacherId) where.teacherId = query.teacherId;
@@ -57,6 +80,13 @@ export async function listAttendanceSessions(query: ListAttendanceSessionsQuery)
       nextDay.setUTCDate(nextDay.getUTCDate() + 1);
       where.date = { gte: day, lt: nextDay };
     }
+  }
+  // Module 8 — an inclusive institute-date range (YYYY-MM-DD) for teacher history.
+  if (!query.date && (query.from || query.to)) {
+    where.date = {
+      ...(query.from ? { gte: new Date(`${query.from}T00:00:00.000Z`) } : {}),
+      ...(query.to ? { lt: new Date(new Date(`${query.to}T00:00:00.000Z`).getTime() + 86_400_000) } : {}),
+    };
   }
   if (query.search) {
     where.OR = [
@@ -71,15 +101,16 @@ export async function listAttendanceSessions(query: ListAttendanceSessionsQuery)
     prisma.attendanceSession.count({ where }),
     prisma.attendanceSession.findMany({
       where,
-      orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
+      orderBy: SESSION_SORTS[query.sort],
       skip,
       take: query.pageSize,
       include: SESSION_INCLUDE,
     }),
   ]);
 
+  const lastMarked = await lastMarkedAtBySession(sessions.map((session) => session.id));
   return {
-    sessions: sessions.map(toSessionDTO),
+    sessions: sessions.map((session) => toSessionDTO(session, lastMarked.get(session.id))),
     pagination: {
       page: query.page,
       pageSize: query.pageSize,
@@ -128,6 +159,7 @@ export interface AttendanceRecordListResult {
 export async function listAttendanceRecords(query: ListAttendanceRecordsQuery): Promise<AttendanceRecordListResult> {
   const where: Prisma.AttendanceRecordWhereInput = {};
   if (query.studentId) where.studentId = query.studentId;
+  if (query.sessionId) where.sessionId = query.sessionId;
   if (query.status) where.status = query.status;
 
   const sessionWhere: Prisma.AttendanceSessionWhereInput = {};

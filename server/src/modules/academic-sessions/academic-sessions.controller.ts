@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { badRequestFrom, requireParam } from '../../shared/controllerHelpers';
 import { recordAuditLog } from '../../shared/auditLog';
+import { activeAcademicYearChanged } from '../notifications/notifications.events';
 import {
   createAcademicSessionSchema,
   listAcademicSessionsQuerySchema,
@@ -84,6 +85,7 @@ export async function updateStatus(req: Request, res: Response): Promise<void> {
 
 export async function activate(req: Request, res: Response): Promise<void> {
   const academicSession = await setActiveAcademicSession(requireParam(req, 'id'));
+  await activeAcademicYearChanged(academicSession, req.user ?? null);
   await recordAuditLog({
     user: req.user ?? null,
     action: 'ACADEMIC_YEAR_SET_ACTIVE',

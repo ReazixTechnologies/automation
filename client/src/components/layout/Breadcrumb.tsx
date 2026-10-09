@@ -15,6 +15,8 @@ const SEGMENT_LABELS: Record<string, string> = {
   'faculty-assignments': 'Faculty Assignments',
   timetable: 'Timetable',
   attendance: 'Attendance',
+  live: 'Live Monitor',
+  notifications: 'Notifications',
   sessions: 'Sessions',
   records: 'Records',
   users: 'Users & Roles',

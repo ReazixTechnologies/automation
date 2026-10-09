@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardList, RefreshCw } from 'lucide-react';
+import { useAttendanceFilterOptions } from '@/components/attendance/useAttendanceFilterOptions';
 import { Pagination } from '@/components/ui/Pagination';
 import { Select } from '@/components/ui/Select';
 import { TextField } from '@/components/ui/TextField';
@@ -16,7 +17,12 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  // Session dates are the institute's calendar date stored at UTC midnight.
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function statusLabel(status: string): string {
@@ -28,6 +34,7 @@ export default function AttendanceRecordsPage() {
   const [result, setResult] = useState<AttendanceRecordListResult | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [searchDraft, setSearchDraft] = useState('');
+  const { subjects, teachers } = useAttendanceFilterOptions();
 
   const requestIdRef = useRef(0);
 
@@ -66,13 +73,13 @@ export default function AttendanceRecordsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-navy">Attendance Records</h1>
         <p className="mt-1 text-sm text-muted">
-          Individual student attendance marks. This is infrastructure-only — no QR scanning workflow exists yet.
+          Individual student attendance marks, recorded when a student scans a teacher’s live attendance QR code.
         </p>
       </div>
 
       <div className="overflow-hidden rounded-[--radius-card] border border-line bg-surface">
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row sm:items-end sm:p-5">
-          <div className="flex-1">
+        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-5 lg:items-end">
+          <div className="sm:col-span-2 lg:col-span-1">
             <TextField
               label="Search"
               placeholder="Search by student name or PRN…"
@@ -80,7 +87,21 @@ export default function AttendanceRecordsPage() {
               onChange={(event) => setSearchDraft(event.target.value)}
             />
           </div>
-          <div className="sm:w-44">
+          <Select
+            label="Subject"
+            value={query.subjectId ?? ''}
+            onChange={(e) => patchQuery({ subjectId: e.target.value || undefined, page: 1 })}
+            options={subjects}
+            placeholder="All subjects"
+          />
+          <Select
+            label="Teacher"
+            value={query.teacherId ?? ''}
+            onChange={(e) => patchQuery({ teacherId: e.target.value || undefined, page: 1 })}
+            options={teachers}
+            placeholder="All teachers"
+          />
+          <div>
             <TextField
               label="Date"
               type="date"
@@ -88,7 +109,7 @@ export default function AttendanceRecordsPage() {
               onChange={(e) => patchQuery({ date: e.target.value || undefined, page: 1 })}
             />
           </div>
-          <div className="sm:w-44">
+          <div>
             <Select
               label="Status"
               value={query.status ?? ''}
@@ -137,13 +158,14 @@ export default function AttendanceRecordsPage() {
         {status === 'ready' && result && result.records.length > 0 && (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-sm">
+              <table className="w-full min-w-[820px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-line bg-canvas text-left text-xs font-semibold uppercase tracking-wide text-muted">
                     <th className="px-4 py-3 font-semibold">Student</th>
                     <th className="px-4 py-3 font-semibold">Subject</th>
                     <th className="px-4 py-3 font-semibold">Teacher</th>
                     <th className="px-4 py-3 font-semibold">Date</th>
+                    <th className="px-4 py-3 font-semibold">Time</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold">Method</th>
                   </tr>
@@ -159,6 +181,7 @@ export default function AttendanceRecordsPage() {
                       </td>
                       <td className="px-4 py-3 text-ink">{record.teacher?.name ?? '—'}</td>
                       <td className="px-4 py-3 text-ink">{formatDate(record.date)}</td>
+                      <td className="px-4 py-3 tabular-nums text-ink">{formatTime(record.markedAt)}</td>
                       <td className="px-4 py-3">
                         <span
                           className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_TONE[record.status] ?? 'bg-navy-50 text-navy'}`}

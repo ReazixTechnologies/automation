@@ -9,7 +9,7 @@ interface SelectOption {
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
-  /** Rendered as the first, disabled option — e.g. "Select department". Omit for a filter select that starts at "All". */
+  /** Rendered as the first option with value "" — e.g. "Select department", or "All departments" on a filter. */
   placeholder?: string;
   options: SelectOption[];
   error?: string;
@@ -57,11 +57,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           )}
           {...rest}
         >
-          {placeholder && (
-            <option value="" disabled>
-              {placeholder}
-            </option>
-          )}
+          {/* Selectable on purpose: filter dropdowns use it as "All …" and must be
+              able to return to it. Required form fields are still enforced by
+              their validation schema, so picking it there just shows the error. */}
+          {placeholder && <option value="">{placeholder}</option>}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}

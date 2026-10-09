@@ -39,17 +39,36 @@ interface ApiErrorBody {
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+export interface RequestOptions {
+  /** Abort and report a network-style error if the server hasn't answered in time. */
+  timeoutMs?: number;
+  /** Lets a caller cancel the request, e.g. when a polling page unmounts. */
+  signal?: AbortSignal;
+}
+
 async function request<TResponse>(
   path: string,
   // `body` is widened to unknown and serialised here, so callers pass plain objects.
-  init: Omit<RequestInit, 'body'> & { body?: unknown } = {},
+  init: Omit<RequestInit, 'body' | 'signal'> & { body?: unknown } & RequestOptions = {},
 ): Promise<TResponse> {
-  const { body, headers, ...rest } = init;
+  const { body, headers, timeoutMs, signal, ...rest } = init;
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = timeoutMs
+    ? window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs)
+    : undefined;
+  const onCallerAbort = () => controller.abort();
+  signal?.addEventListener('abort', onCallerAbort);
 
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       ...rest,
+      signal: controller.signal,
       credentials: 'include',
       headers: {
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
@@ -58,11 +77,18 @@ async function request<TResponse>(
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
+    if (timedOut) {
+      throw new ApiRequestError(0, 'The SmartAttend server took too long to respond.', { code: 'TIMEOUT' });
+    }
+    if (signal?.aborted) throw new ApiRequestError(0, 'The request was cancelled.', { code: 'ABORTED' });
     throw new ApiRequestError(
       0,
       'Cannot reach the SmartAttend server. Please check your connection and try again.',
       { code: 'NETWORK_ERROR' },
     );
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener('abort', onCallerAbort);
   }
 
   if (response.status === 204) return undefined as TResponse;
@@ -87,8 +113,41 @@ async function request<TResponse>(
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path, { method: 'GET' }),
+  get: <T>(path: string, options?: RequestOptions) => request<T>(path, { method: 'GET', ...options }),
   post: <T>(path: string, body?: unknown) => request<T>(path, { method: 'POST', body }),
   put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
 };
+
+/**
+ * Module 8 — downloads a server-generated file (Excel/PDF report) with the
+ * auth cookie and saves it under the filename the server chose. Failures
+ * arrive as ApiRequestError, exactly like JSON requests.
+ */
+export async function downloadFile(path: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, { credentials: 'include' });
+  } catch {
+    throw new ApiRequestError(0, 'Cannot reach the SmartAttend server. Please check your connection and try again.', {
+      code: 'NETWORK_ERROR',
+    });
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as ApiErrorBody;
+    throw new ApiRequestError(response.status, body.error?.message ?? 'The report could not be generated.', {
+      code: body.error?.code,
+    });
+  }
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'SmartAttend_Report';
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return filename;
+}

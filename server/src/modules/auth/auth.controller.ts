@@ -6,6 +6,7 @@ import { clearAuthCookie, setAuthCookie } from './auth.cookie';
 import { changePasswordSchema, loginSchema, registerSchema, updateProfileSchema } from './auth.schemas';
 import { authenticateUser, changeOwnPassword, registerUser, updateOwnProfile } from './auth.service';
 import { recordAuditLog } from '../../shared/auditLog';
+import { passwordChangedBySelf, teacherAwaitingApproval } from '../notifications/notifications.events';
 
 /** Turns a Zod failure into the { field: message } shape the forms render. */
 function toFieldErrors(error: ZodError): Record<string, string> {
@@ -32,6 +33,7 @@ export async function register(req: Request, res: Response): Promise<void> {
   if (!parsed.success) throw badRequestFrom(parsed.error);
 
   const { user, requiresApproval } = await registerUser(parsed.data);
+  if (requiresApproval) await teacherAwaitingApproval(user);
 
   res.status(201).json({
     user,
@@ -88,6 +90,7 @@ export async function changePassword(req: Request, res: Response): Promise<void>
   if (!parsed.success) throw badRequestFrom(parsed.error);
 
   await changeOwnPassword(req.user.id, parsed.data);
+  await passwordChangedBySelf(req.user);
   await recordAuditLog({
     user: req.user,
     action: 'PASSWORD_CHANGED',

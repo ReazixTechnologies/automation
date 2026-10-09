@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { CalendarClock, LayoutDashboard } from 'lucide-react';
+import { CalendarClock, FileBarChart, History, LayoutDashboard, QrCode, ScanLine } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { PortalLayout } from '@/components/layout/PortalLayout';
 import { CollegeBackground } from '@/components/branding/CollegeBackground';
@@ -14,6 +14,7 @@ import LoginPage from '@/pages/LoginPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 import RegisterPage from '@/pages/RegisterPage';
 import UnauthorizedPage from '@/pages/UnauthorizedPage';
+import NotificationsPage from '@/pages/NotificationsPage';
 import DashboardPage from '@/pages/admin/DashboardPage';
 import StudentProfilePage from '@/pages/admin/StudentProfilePage';
 import StudentsPage from '@/pages/admin/StudentsPage';
@@ -30,25 +31,46 @@ import TimetablePage from '@/pages/admin/TimetablePage';
 import UsersPage from '@/pages/admin/UsersPage';
 import ActivityLogPage from '@/pages/admin/ActivityLogPage';
 import AttendanceSessionsPage from '@/pages/admin/AttendanceSessionsPage';
+import AttendanceSessionDetailPage from '@/pages/admin/AttendanceSessionDetailPage';
+import AttendanceLivePage from '@/pages/admin/AttendanceLivePage';
 import AttendanceRecordsPage from '@/pages/admin/AttendanceRecordsPage';
 import AdminProfilePage from '@/pages/admin/AdminProfilePage';
 import AdminSettingsPage from '@/pages/admin/AdminSettingsPage';
 import TeacherDashboardPage from '@/pages/teacher/TeacherDashboardPage';
 import TeacherTimetablePage from '@/pages/teacher/TeacherTimetablePage';
+import TeacherAttendancePage from '@/pages/teacher/TeacherAttendancePage';
+import TeacherAttendanceSessionPage from '@/pages/teacher/TeacherAttendanceSessionPage';
+import TeacherSessionHistoryPage from '@/pages/teacher/TeacherSessionHistoryPage';
+import TeacherReportsPage from '@/pages/teacher/TeacherReportsPage';
+import TeacherStudentAttendancePage from '@/pages/teacher/TeacherStudentAttendancePage';
 import StudentDashboardPage from '@/pages/student/StudentDashboardPage';
 import StudentTimetablePage from '@/pages/student/StudentTimetablePage';
+import StudentScanPage from '@/pages/student/StudentScanPage';
+import StudentAttendanceHistoryPage from '@/pages/student/StudentAttendanceHistoryPage';
 
 const TEACHER_NAV = [
   { label: 'Dashboard', to: '/teacher', icon: LayoutDashboard, end: true },
   { label: 'My Timetable', to: '/teacher/timetable', icon: CalendarClock },
+  { label: 'Take Attendance', to: '/teacher/attendance', icon: QrCode, end: true },
+  { label: 'Session History', to: '/teacher/attendance/history', icon: History },
+  { label: 'Reports', to: '/teacher/reports', icon: FileBarChart },
 ];
 
 const STUDENT_NAV = [
   { label: 'Dashboard', to: '/student', icon: LayoutDashboard, end: true },
   { label: 'My Timetable', to: '/student/timetable', icon: CalendarClock },
+  { label: 'Scan Attendance', to: '/student/attendance', icon: ScanLine, end: true },
+  { label: 'Attendance History', to: '/student/attendance/history', icon: History },
 ];
 
 /** Sends "/" to the right place: a portal when signed in, otherwise login. */
+/** "/notifications" → the signed-in role's own notification center. */
+function NotificationsRedirect() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <LoadingScreen />;
+  return <Navigate to={user ? `${homePathForRole(user.role)}/notifications` : '/login'} replace />;
+}
+
 function RootRedirect() {
   const { user, isLoading } = useAuth();
 
@@ -76,6 +98,7 @@ export default function App() {
 
         {/* Everything below requires a valid server-verified session. */}
         <Route element={<ProtectedRoute />}>
+          <Route path="/notifications" element={<NotificationsRedirect />} />
           <Route element={<RoleRoute allow={['ADMIN']} />}>
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<DashboardPage />} />
@@ -93,10 +116,13 @@ export default function App() {
               <Route path="timetable" element={<TimetablePage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="activity" element={<ActivityLogPage />} />
+              <Route path="attendance/live" element={<AttendanceLivePage />} />
               <Route path="attendance/sessions" element={<AttendanceSessionsPage />} />
+              <Route path="attendance/sessions/:id" element={<AttendanceSessionDetailPage />} />
               <Route path="attendance/records" element={<AttendanceRecordsPage />} />
               <Route path="profile" element={<AdminProfilePage />} />
               <Route path="settings" element={<AdminSettingsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
             </Route>
           </Route>
 
@@ -104,6 +130,13 @@ export default function App() {
             <Route path="/teacher" element={<PortalLayout role="TEACHER" navItems={TEACHER_NAV} />}>
               <Route index element={<TeacherDashboardPage />} />
               <Route path="timetable" element={<TeacherTimetablePage />} />
+              <Route path="attendance" element={<TeacherAttendancePage />} />
+              <Route path="attendance/session/:id" element={<TeacherAttendanceSessionPage />} />
+              <Route path="attendance/history" element={<TeacherSessionHistoryPage />} />
+              <Route path="reports" element={<TeacherReportsPage />} />
+              <Route path="reports/students" element={<Navigate to="/teacher/reports?type=students" replace />} />
+              <Route path="students/:id/attendance" element={<TeacherStudentAttendancePage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
             </Route>
           </Route>
 
@@ -111,6 +144,9 @@ export default function App() {
             <Route path="/student" element={<PortalLayout role="STUDENT" navItems={STUDENT_NAV} />}>
               <Route index element={<StudentDashboardPage />} />
               <Route path="timetable" element={<StudentTimetablePage />} />
+              <Route path="attendance" element={<StudentScanPage />} />
+              <Route path="attendance/history" element={<StudentAttendanceHistoryPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
             </Route>
           </Route>
         </Route>
