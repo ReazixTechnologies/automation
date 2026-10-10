@@ -1993,7 +1993,7 @@ just by hiding the route. No database changes were needed for Module 10.
 
 ## Temporary live demo logins
 
-The login page has a "Demo accounts" panel with one login per role, for
+The login page has a "Demo accounts" panel with these logins, for
 showing the live deployment. **Remove the panel and these accounts before real
 use** — anyone who sees the login page can use them.
 
@@ -2002,12 +2002,18 @@ use** — anyone who sees the login page can use them.
 | Admin | `admin@rcpit.ac.in` | System Administrator |
 | Teacher | `teacher` | Dr. Kiran Eknath Suryavanshi (official DASH faculty record), Chemistry on Fri/Sat 10:00 |
 | Student | `Hrishi` | Mali Hrishikesh Subhash (PRN 251109065) |
+| Student | `Sidd` | Kumbhar Siddhant Anil (PRN 251109003) |
+| Student | `Kara` | Tayade Karankumar Vikas (PRN 251109027) |
+| Student | `Tanu` | Patil Tanushree Yogesh (PRN 251109063) |
+
+Each student's password is the same as the login ID (first four letters of the
+first name); login IDs are case-insensitive, passwords are case-sensitive.
 
 **The API creates (or repairs) them automatically every time it starts**
 while `DEMO_ACCOUNTS` is `on` (the default for now), together with the minimum
 official academic records they need — idempotent and non-destructive
 (`server/src/bootstrap/demoAccounts.ts`). To stop: set `DEMO_ACCOUNTS=off` on
-Render, deactivate the three accounts in Users & Roles, and remove the panel.
+Render, deactivate these accounts in Users & Roles, and remove the panel.
 The same setup can also be run manually against any database:
 
 ```bash

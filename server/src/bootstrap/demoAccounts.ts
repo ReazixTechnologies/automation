@@ -39,6 +39,49 @@ export const DEMO_ACCOUNTS = {
   student: { prn: '251109065', username: 'hrishi', password: 'Hrishi' },
 };
 const ACCOUNTS = DEMO_ACCOUNTS;
+
+/**
+ * More TEMPORARY student logins, at the project owner's request: login ID and
+ * password are both the first four letters of the student's first name (the
+ * roster lists "Surname First-name Father's-name").
+ */
+export const EXTRA_STUDENTS = [
+  { prn: '251109003', username: 'sidd', password: 'Sidd' }, // Kumbhar Siddhant Anil
+  { prn: '251109027', username: 'kara', password: 'Kara' }, // Tayade Karankumar Vikas
+  { prn: '251109063', username: 'tanu', password: 'Tanu' }, // Patil Tanushree Yogesh
+];
+
+const CITIES = ['Shirpur', 'Dhule', 'Nandurbar', 'Jalgaon', 'Amalner', 'Sindkheda'];
+
+/** One real roster student with a sign-in: upserts the user and the Student record (never deletes). */
+async function ensureStudent(
+  prisma: PrismaClient,
+  roster: RealStudent[],
+  account: { prn: string; username: string; password: string },
+): Promise<{ name: string; prn: string; username: string }> {
+  const index = roster.findIndex((x) => x.prn === account.prn);
+  const st = roster[index];
+  if (!st) throw new Error(`PRN ${account.prn} not found in prisma/data/rcpit-students-2025-26.json.`);
+  // Same deterministic placeholder contact fields the dev seed generates (not real personal data).
+  const email = `${st.name.toLowerCase().replace(/\s+/g, '.')}.${st.rollNumber.toLowerCase()}@students.rcpit.ac.in`;
+  const existing = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.upsert({
+    where: { email },
+    update: { username: account.username, role: Role.STUDENT, isActive: true, ...(await passwordUpdate(existing?.passwordHash, account.password)) },
+    create: { name: st.name, email, username: account.username, role: Role.STUDENT, isActive: true, passwordHash: await hashPassword(account.password) },
+  });
+  await prisma.student.upsert({
+    where: { prn: st.prn },
+    update: { enrollmentStatus: 'ACTIVE' },
+    create: {
+      userId: user.id, prn: st.prn, rollNumber: st.rollNumber, department: st.department, course: Course.BTECH,
+      year: AcademicYear.FIRST, division: st.division, mobile: `9${String(700000000 + index * 11).padStart(9, '0')}`,
+      dateOfBirth: new Date(Date.UTC(new Date().getUTCFullYear() - 18, index % 12, (index % 27) + 1)),
+      address: `${CITIES[index % CITIES.length]}, Maharashtra`, enrollmentStatus: 'ACTIVE',
+    },
+  });
+  return { name: st.name, prn: st.prn, username: account.username };
+}
 const SUBJECT_CODE = 'RCP23FBS103'; // Chemistry, Semester I — official FYBTECH course structure
 const ACADEMIC_YEAR = '2025-26';
 const SYLLABUS_URL = 'https://www.rcpit.ac.in/uploads/syllabus/1787307706.pdf';
@@ -77,6 +120,7 @@ export interface DemoAccountsResult {
   teacher: string;
   student: string;
   prn: string;
+  extraStudents: string[];
   timetableCreated: number;
 }
 
@@ -150,33 +194,11 @@ export async function ensureDemoAccounts(prisma: PrismaClient): Promise<DemoAcco
     },
   });
 
-  // --- Student: the real PRN record ------------------------------------
+  // --- Students: real PRN records ------------------------------------
   const roster = data('rcpit-students-2025-26.json') as RealStudent[];
-  const index = roster.findIndex((x) => x.prn === ACCOUNTS.student.prn);
-  const st = roster[index];
-  if (!st) throw new Error(`PRN ${ACCOUNTS.student.prn} not found in prisma/data/rcpit-students-2025-26.json.`);
-  // Same deterministic placeholder contact fields the dev seed generates (not real personal data).
-  const email = `${st.name.toLowerCase().replace(/\s+/g, '.')}.${st.rollNumber.toLowerCase()}@students.rcpit.ac.in`;
-  const cities = ['Shirpur', 'Dhule', 'Nandurbar', 'Jalgaon', 'Amalner', 'Sindkheda'];
-  const existingStudent = await prisma.user.findUnique({ where: { email } });
-  const studentUser = await prisma.user.upsert({
-    where: { email },
-    update: { username: ACCOUNTS.student.username, role: Role.STUDENT, isActive: true, ...(await passwordUpdate(existingStudent?.passwordHash, ACCOUNTS.student.password)) },
-    create: {
-      name: st.name, email, username: ACCOUNTS.student.username, role: Role.STUDENT, isActive: true,
-      passwordHash: await hashPassword(ACCOUNTS.student.password),
-    },
-  });
-  await prisma.student.upsert({
-    where: { prn: st.prn },
-    update: { enrollmentStatus: 'ACTIVE' },
-    create: {
-      userId: studentUser.id, prn: st.prn, rollNumber: st.rollNumber, department: st.department, course: Course.BTECH,
-      year: AcademicYear.FIRST, division: st.division, mobile: `9${String(700000000 + index * 11).padStart(9, '0')}`,
-      dateOfBirth: new Date(Date.UTC(new Date().getUTCFullYear() - 18, index % 12, (index % 27) + 1)),
-      address: `${cities[index % cities.length]}, Maharashtra`, enrollmentStatus: 'ACTIVE',
-    },
-  });
+  const hrishi = await ensureStudent(prisma, roster, ACCOUNTS.student);
+  const extra = [];
+  for (const account of EXTRA_STUDENTS) extra.push(await ensureStudent(prisma, roster, account));
 
   // --- The teacher's Chemistry classes (first year, all divisions) -------
   let created = 0;
@@ -193,5 +215,12 @@ export async function ensureDemoAccounts(prisma: PrismaClient): Promise<DemoAcco
     created += 1;
   }
 
-  return { admin: admin.email, teacher: teacherUser.name, student: studentUser.name, prn: st.prn, timetableCreated: created };
+  return {
+    admin: admin.email,
+    teacher: teacherUser.name,
+    student: hrishi.name,
+    prn: hrishi.prn,
+    extraStudents: extra.map((x) => `${x.name} (${x.username})`),
+    timetableCreated: created,
+  };
 }

@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   // never stops it: a failure is logged and the API keeps serving.
   if (env.demoAccounts) {
     ensureDemoAccounts(prisma)
-      .then((r) => console.log(`[smartattend] Demo logins ready: admin, teacher (${r.teacher}), student (${r.student}).`))
+      .then((r) => console.log(`[smartattend] Demo logins ready: admin, teacher (${r.teacher}), students (${[r.student, ...r.extraStudents].join(', ')}).`))
       .catch((error) => console.error('[smartattend] Demo logins could not be prepared:', (error as Error).message));
   }
 
