@@ -51,6 +51,28 @@ export const EXTRA_STUDENTS = [
   { prn: '251109063', username: 'tanu', password: 'Tanu' }, // Patil Tanushree Yogesh
 ];
 
+/**
+ * TEMPORARY logins for the rest of the Information Technology department, at the
+ * project owner's request: login ID and password are both the student's first
+ * name (the second word of "Surname First-name Father's-name"). A first name
+ * shared by several IT students gets the PRN's last three digits appended
+ * (e.g. "harshal116") so every login stays unique. The four students above keep
+ * their existing short logins.
+ */
+export function itDepartmentAccounts(roster: RealStudent[]): Array<{ prn: string; username: string; password: string }> {
+  const taken = new Set([ACCOUNTS.student.prn, ...EXTRA_STUDENTS.map((x) => x.prn)]);
+  const it = roster.filter((x) => x.department === 'INFORMATION_TECHNOLOGY' && !taken.has(x.prn));
+  const firstName = (x: RealStudent) => x.name.trim().split(/\s+/)[1] ?? x.name.trim();
+  const counts = new Map<string, number>();
+  for (const x of it) counts.set(firstName(x).toLowerCase(), (counts.get(firstName(x).toLowerCase()) ?? 0) + 1);
+  return it.map((x) => {
+    const first = firstName(x);
+    const login = (counts.get(first.toLowerCase()) ?? 0) > 1 ? `${first}${x.prn.slice(-3)}` : first;
+    const password = login.charAt(0).toUpperCase() + login.slice(1).toLowerCase();
+    return { prn: x.prn, username: login.toLowerCase(), password };
+  });
+}
+
 const CITIES = ['Shirpur', 'Dhule', 'Nandurbar', 'Jalgaon', 'Amalner', 'Sindkheda'];
 
 /** One real roster student with a sign-in: upserts the user and the Student record (never deletes). */
@@ -58,6 +80,7 @@ async function ensureStudent(
   prisma: PrismaClient,
   roster: RealStudent[],
   account: { prn: string; username: string; password: string },
+  options: { keepPassword?: boolean } = {},
 ): Promise<{ name: string; prn: string; username: string }> {
   const index = roster.findIndex((x) => x.prn === account.prn);
   const st = roster[index];
@@ -65,11 +88,16 @@ async function ensureStudent(
   // Same deterministic placeholder contact fields the dev seed generates (not real personal data).
   const email = `${st.name.toLowerCase().replace(/\s+/g, '.')}.${st.rollNumber.toLowerCase()}@students.rcpit.ac.in`;
   const existing = await prisma.user.findUnique({ where: { email } });
-  const user = await prisma.user.upsert({
-    where: { email },
-    update: { username: account.username, role: Role.STUDENT, isActive: true, ...(await passwordUpdate(existing?.passwordHash, account.password)) },
-    create: { name: st.name, email, username: account.username, role: Role.STUDENT, isActive: true, passwordHash: await hashPassword(account.password) },
-  });
+  // Bulk accounts that already have their login skip the (slow) bcrypt check on every start-up.
+  const keep = options.keepPassword && existing?.username === account.username;
+  const user = existing
+    ? await prisma.user.update({
+        where: { email },
+        data: { username: account.username, role: Role.STUDENT, isActive: true, ...(keep ? {} : await passwordUpdate(existing.passwordHash, account.password)) },
+      })
+    : await prisma.user.create({
+        data: { name: st.name, email, username: account.username, role: Role.STUDENT, isActive: true, passwordHash: await hashPassword(account.password) },
+      });
   await prisma.student.upsert({
     where: { prn: st.prn },
     update: { enrollmentStatus: 'ACTIVE' },
@@ -121,6 +149,7 @@ export interface DemoAccountsResult {
   student: string;
   prn: string;
   extraStudents: string[];
+  itDepartmentStudents: number;
   timetableCreated: number;
 }
 
@@ -199,6 +228,8 @@ export async function ensureDemoAccounts(prisma: PrismaClient): Promise<DemoAcco
   const hrishi = await ensureStudent(prisma, roster, ACCOUNTS.student);
   const extra = [];
   for (const account of EXTRA_STUDENTS) extra.push(await ensureStudent(prisma, roster, account));
+  const itAccounts = itDepartmentAccounts(roster);
+  for (const account of itAccounts) await ensureStudent(prisma, roster, account, { keepPassword: true });
 
   // --- The teacher's Chemistry classes (first year, all divisions) -------
   let created = 0;
@@ -221,6 +252,7 @@ export async function ensureDemoAccounts(prisma: PrismaClient): Promise<DemoAcco
     student: hrishi.name,
     prn: hrishi.prn,
     extraStudents: extra.map((x) => `${x.name} (${x.username})`),
+    itDepartmentStudents: itAccounts.length,
     timetableCreated: created,
   };
 }
