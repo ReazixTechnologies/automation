@@ -52,25 +52,43 @@ export const EXTRA_STUDENTS = [
 ];
 
 /**
- * TEMPORARY logins for the rest of the Information Technology department, at the
- * project owner's request: login ID and password are both the student's first
- * name (the second word of "Surname First-name Father's-name"). A first name
- * shared by several IT students gets the PRN's last three digits appended
- * (e.g. "harshal116") so every login stays unique. The four students above keep
- * their existing short logins.
+ * TEMPORARY logins for every other student on the roster, at the project
+ * owner's request: login ID and password are both the student's first name (the
+ * second word of "Surname First-name Father's-name"), lowercase as the ID and
+ * capitalised as the password. The four students above keep their short logins.
+ *
+ *   IT (created first, kept stable): a first name shared within IT gets the
+ *     PRN's last three digits appended ("harshal116").
+ *   Other departments: the bare first name only when no other student on the
+ *     roster has it, otherwise the last three PRN digits, or the full PRN if
+ *     that is still taken — so every login stays unique.
  */
-export function itDepartmentAccounts(roster: RealStudent[]): Array<{ prn: string; username: string; password: string }> {
-  const taken = new Set([ACCOUNTS.student.prn, ...EXTRA_STUDENTS.map((x) => x.prn)]);
-  const it = roster.filter((x) => x.department === 'INFORMATION_TECHNOLOGY' && !taken.has(x.prn));
-  const firstName = (x: RealStudent) => x.name.trim().split(/\s+/)[1] ?? x.name.trim();
-  const counts = new Map<string, number>();
-  for (const x of it) counts.set(firstName(x).toLowerCase(), (counts.get(firstName(x).toLowerCase()) ?? 0) + 1);
-  return it.map((x) => {
-    const first = firstName(x);
-    const login = (counts.get(first.toLowerCase()) ?? 0) > 1 ? `${first}${x.prn.slice(-3)}` : first;
-    const password = login.charAt(0).toUpperCase() + login.slice(1).toLowerCase();
-    return { prn: x.prn, username: login.toLowerCase(), password };
-  });
+export function rosterAccounts(roster: RealStudent[]): Array<{ prn: string; username: string; password: string }> {
+  const fixed = new Set([ACCOUNTS.student.prn, ...EXTRA_STUDENTS.map((x) => x.prn)]);
+  const rest = roster.filter((x) => !fixed.has(x.prn));
+  const it = rest.filter((x) => x.department === 'INFORMATION_TECHNOLOGY');
+  const others = rest.filter((x) => x.department !== 'INFORMATION_TECHNOLOGY');
+  const firstName = (x: RealStudent) => (x.name.trim().split(/\s+/)[1] ?? x.name.trim()).replace(/[^A-Za-z]/g, '').toLowerCase();
+  const countOf = (list: RealStudent[]) => {
+    const counts = new Map<string, number>();
+    for (const x of list) counts.set(firstName(x), (counts.get(firstName(x)) ?? 0) + 1);
+    return counts;
+  };
+  const itCounts = countOf(it);
+  const allCounts = countOf(roster);
+  const taken = new Set([ACCOUNTS.teacher.username, ACCOUNTS.student.username, ...EXTRA_STUDENTS.map((x) => x.username)]);
+  const account = (x: RealStudent, login: string) => {
+    taken.add(login);
+    return { prn: x.prn, username: login, password: login.charAt(0).toUpperCase() + login.slice(1) };
+  };
+  return [
+    ...it.map((x) => account(x, (itCounts.get(firstName(x)) ?? 0) > 1 ? `${firstName(x)}${x.prn.slice(-3)}` : firstName(x))),
+    ...others.map((x) => {
+      const first = firstName(x);
+      const candidates = [...((allCounts.get(first) ?? 0) === 1 ? [first] : []), `${first}${x.prn.slice(-3)}`, `${first}${x.prn}`];
+      return account(x, candidates.find((c) => !taken.has(c)) ?? `${first}${x.prn}`);
+    }),
+  ];
 }
 
 const CITIES = ['Shirpur', 'Dhule', 'Nandurbar', 'Jalgaon', 'Amalner', 'Sindkheda'];
@@ -149,7 +167,7 @@ export interface DemoAccountsResult {
   student: string;
   prn: string;
   extraStudents: string[];
-  itDepartmentStudents: number;
+  rosterStudents: number;
   timetableCreated: number;
 }
 
@@ -228,8 +246,8 @@ export async function ensureDemoAccounts(prisma: PrismaClient): Promise<DemoAcco
   const hrishi = await ensureStudent(prisma, roster, ACCOUNTS.student);
   const extra = [];
   for (const account of EXTRA_STUDENTS) extra.push(await ensureStudent(prisma, roster, account));
-  const itAccounts = itDepartmentAccounts(roster);
-  for (const account of itAccounts) await ensureStudent(prisma, roster, account, { keepPassword: true });
+  const rosterLogins = rosterAccounts(roster);
+  for (const account of rosterLogins) await ensureStudent(prisma, roster, account, { keepPassword: true });
 
   // --- The teacher's Chemistry classes (first year, all divisions) -------
   let created = 0;
@@ -252,7 +270,7 @@ export async function ensureDemoAccounts(prisma: PrismaClient): Promise<DemoAcco
     student: hrishi.name,
     prn: hrishi.prn,
     extraStudents: extra.map((x) => `${x.name} (${x.username})`),
-    itDepartmentStudents: itAccounts.length,
+    rosterStudents: rosterLogins.length,
     timetableCreated: created,
   };
 }

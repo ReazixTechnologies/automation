@@ -54,7 +54,7 @@ export function DemoAccounts({ onSelect, className }: DemoAccountsProps) {
 
       <p className="mt-3 text-[11px] leading-relaxed text-muted">
         Temporary demo logins — selecting one fills the form; you still sign in against
-        the backend. Every IT department student can also sign in with their first name
+        the backend. Every student on the roster can also sign in with their first name
         as both login ID and password (e.g. Pranjal / Pranjal).
       </p>
     </section>

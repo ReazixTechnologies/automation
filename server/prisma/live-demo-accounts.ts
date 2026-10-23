@@ -20,7 +20,7 @@ async function main() {
     console.log(`  Teacher  username "teacher"  → ${r.teacher}`);
     console.log(`  Student  username "hrishi"  → ${r.student} (PRN ${r.prn})`);
     console.log(`  Students  ${r.extraStudents.join(', ')}`);
-    console.log(`  IT department  ${r.itDepartmentStudents} more students (login ID = password = first name)`);
+    console.log(`  All departments  ${r.rosterStudents} more students (login ID = password = first name)`);
     console.log(`  Chemistry timetable entries created this run: ${r.timetableCreated} (Friday/Saturday 10:00–11:00).`);
   } finally {
     await prisma.$disconnect();
