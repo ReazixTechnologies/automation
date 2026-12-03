@@ -25,6 +25,14 @@ export interface RegisterPayload {
   confirmPassword: string;
   role: Exclude<Role, 'ADMIN'>;
   acceptedTerms: true;
+  // Required by the server when role is STUDENT.
+  prn?: string;
+  rollNumber?: string;
+  mobile?: string;
+  department?: string;
+  course?: string;
+  year?: string;
+  division?: string;
 }
 
 export interface RegisterResult {

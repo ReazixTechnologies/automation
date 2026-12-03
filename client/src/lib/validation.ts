@@ -43,10 +43,39 @@ export const registerFormSchema = z
     acceptedTerms: z.literal(true, {
       errorMap: () => ({ message: 'Please confirm the institutional usage declaration.' }),
     }),
+    // Student details — only checked when registering as a Student.
+    prn: z.string().trim().toUpperCase().optional(),
+    rollNumber: z.string().trim().toUpperCase().optional(),
+    mobile: z.string().trim().optional(),
+    department: z.string().optional(),
+    course: z.string().optional(),
+    year: z.string().optional(),
+    division: z.string().optional(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match.',
     path: ['confirmPassword'],
+  })
+  .superRefine((data, ctx) => {
+    if (data.role !== 'STUDENT') return;
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+
+    const prn = data.prn ?? '';
+    if (!prn) issue('prn', 'PRN is required.');
+    else if (prn.length < 4 || prn.length > 20) issue('prn', 'PRN must be 4–20 characters.');
+    else if (!/^[A-Z0-9]+$/.test(prn)) issue('prn', 'PRN may only contain letters and numbers.');
+
+    const roll = data.rollNumber ?? '';
+    if (!roll) issue('rollNumber', 'Roll number is required.');
+    else if (roll.length > 10 || !/^[A-Z0-9]+$/.test(roll))
+      issue('rollNumber', 'Roll number may only contain letters and numbers (max 10).');
+
+    if (!/^[6-9]\d{9}$/.test(data.mobile ?? '')) issue('mobile', 'Please enter a valid 10-digit mobile number.');
+    if (!data.department) issue('department', 'Please select a department.');
+    if (!data.course) issue('course', 'Please select a course.');
+    if (!data.year) issue('year', 'Please select a year.');
+    if (!data.division) issue('division', 'Please select a division.');
   });
 
 export type LoginFormValues = z.infer<typeof loginFormSchema>;

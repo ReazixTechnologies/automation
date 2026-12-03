@@ -96,7 +96,7 @@ export const addStudentFormSchema = z.object({
 });
 
 // Email is read-only on edit — see StudentForm.
-export const editStudentFormSchema = addStudentFormSchema.omit({ email: true });
+export const editStudentFormSchema = addStudentFormSchema;
 
 export type AddStudentFormValues = z.infer<typeof addStudentFormSchema>;
 export type EditStudentFormValues = z.infer<typeof editStudentFormSchema>;

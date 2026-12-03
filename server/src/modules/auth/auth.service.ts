@@ -1,7 +1,8 @@
-import { Prisma, type Role, type User } from '@prisma/client';
+import type { Role, User } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { ApiError } from '../../utils/apiError';
 import { hashPassword, verifyPassword } from '../../utils/password';
+import { mapKnownStudentError } from '../students/students.service';
 import type { ChangePasswordInput, LoginInput, RegisterInput, UpdateProfileInput } from './auth.schemas';
 
 /** The only shape of a user that ever leaves the server. Never includes passwordHash. */
@@ -38,25 +39,41 @@ export async function registerUser(input: RegisterInput): Promise<RegisterResult
   const passwordHash = await hashPassword(input.password);
 
   try {
-    const user = await prisma.user.create({
-      data: {
-        name: input.name,
-        email: input.email,
-        passwordHash,
-        role: input.role,
-        isActive,
-      },
+    const user = await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          name: input.name,
+          email: input.email,
+          passwordHash,
+          role: input.role,
+          isActive,
+        },
+      });
+
+      if (input.role === 'STUDENT') {
+        // The schema guarantees these are present for a STUDENT.
+        await tx.student.create({
+          data: {
+            userId: created.id,
+            prn: input.prn!,
+            rollNumber: input.rollNumber!,
+            mobile: input.mobile!,
+            department: input.department!,
+            course: input.course!,
+            year: input.year!,
+            division: input.division!,
+            enrollmentStatus: 'ACTIVE',
+          },
+        });
+      }
+
+      return created;
     });
 
     return { user: toSafeUser(user), requiresApproval: !isActive };
   } catch (error) {
-    // P2002 = unique constraint violation, i.e. the email is already taken.
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw ApiError.conflict('An account with this email already exists.', {
-        email: 'An account with this email already exists.',
-      });
-    }
-    throw error;
+    // P2002 = unique constraint violation: email, PRN or roll number taken.
+    throw mapKnownStudentError(error);
   }
 }
 

@@ -1,16 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, CheckCircle2, GraduationCap, KeyRound, Mail, Presentation, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, GraduationCap, KeyRound, Mail, Phone, Presentation, User } from 'lucide-react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { Select } from '@/components/ui/Select';
 import { TextField } from '@/components/ui/TextField';
 import { useAuth } from '@/hooks/useAuth';
-import { ApiRequestError } from '@/lib/api';
+import { api, ApiRequestError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { describePasswordStrength, registerFormSchema, type RegisterFormValues } from '@/lib/validation';
+import type { StudentOptions } from '@/types/student';
+
+type RegisterOptions = Pick<StudentOptions, 'departments' | 'courses' | 'years' | 'divisions'>;
+const STUDENT_FIELDS = ['prn', 'rollNumber', 'mobile', 'department', 'course', 'year', 'division'] as const;
 
 const REDIRECT_DELAY_MS = 2200;
 
@@ -34,6 +39,7 @@ export function RegisterForm() {
   const navigate = useNavigate();
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [options, setOptions] = useState<RegisterOptions | null>(null);
   const [success, setSuccess] = useState<{ message: string; requiresApproval: boolean } | null>(
     null,
   );
@@ -53,8 +59,30 @@ export function RegisterForm() {
       confirmPassword: '',
       role: 'STUDENT',
       acceptedTerms: false as unknown as true,
+      prn: '',
+      rollNumber: '',
+      mobile: '',
+      department: '',
+      course: '',
+      year: '',
+      division: '',
     },
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<RegisterOptions>('/auth/register-options')
+      .then((result) => {
+        if (!cancelled) setOptions(result);
+      })
+      .catch(() => {
+        if (!cancelled) setFormError('Could not load department and class lists. Please refresh the page.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const selectedRole = watch('role');
   const password = watch('password');
@@ -64,7 +92,11 @@ export function RegisterForm() {
     setFormError(null);
 
     try {
-      const result = await registerAccount(values);
+      // Teachers don't have student details; don't send the empty fields.
+      const payload = { ...values };
+      if (values.role !== 'STUDENT') for (const field of STUDENT_FIELDS) delete payload[field];
+
+      const result = await registerAccount(payload as Parameters<typeof registerAccount>[0]);
       setSuccess({ message: result.message, requiresApproval: result.requiresApproval });
 
       // Let the confirmation land before handing over to the login screen.
@@ -113,7 +145,7 @@ export function RegisterForm() {
           Create your SmartAttend Pro account
         </h1>
         <p className="mt-1 text-sm text-muted">
-          Use your institutional email address to register.
+          Use your institutional or personal email (e.g. Gmail) to register.
         </p>
       </header>
 
@@ -137,7 +169,7 @@ export function RegisterForm() {
           label="Email address"
           type="email"
           autoComplete="email"
-          placeholder="you@rcpit.ac.in"
+          placeholder="you@gmail.com or you@rcpit.ac.in"
           icon={<Mail className="size-4" />}
           error={errors.email?.message}
           {...register('email')}
@@ -224,6 +256,61 @@ export function RegisterForm() {
             </p>
           )}
         </fieldset>
+
+        {selectedRole === 'STUDENT' && (
+          <fieldset className="flex flex-col gap-4 rounded-[--radius-field] border border-line p-4">
+            <legend className="px-1 text-sm font-medium text-ink">Student details</legend>
+
+            <div className="grid grid-cols-2 gap-3">
+              <TextField label="PRN" placeholder="e.g. 251109003" error={errors.prn?.message} {...register('prn')} />
+              <TextField label="Roll number" placeholder="e.g. IT025" error={errors.rollNumber?.message} {...register('rollNumber')} />
+            </div>
+
+            <TextField
+              label="Mobile number"
+              type="tel"
+              autoComplete="tel"
+              placeholder="10-digit mobile number"
+              icon={<Phone className="size-4" />}
+              error={errors.mobile?.message}
+              {...register('mobile')}
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <Select
+                label="Department"
+                options={options?.departments ?? []}
+                placeholder="Select department"
+                error={errors.department?.message}
+                {...register('department')}
+              />
+              <Select
+                label="Course"
+                options={options?.courses ?? []}
+                placeholder="Select course"
+                error={errors.course?.message}
+                {...register('course')}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Select
+                label="Year"
+                options={options?.years ?? []}
+                placeholder="Select year"
+                error={errors.year?.message}
+                {...register('year')}
+              />
+              <Select
+                label="Division"
+                options={options?.divisions ?? []}
+                placeholder="Select division"
+                error={errors.division?.message}
+                {...register('division')}
+              />
+            </div>
+          </fieldset>
+        )}
 
         {selectedRole === 'TEACHER' && (
           <Alert tone="warning">

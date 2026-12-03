@@ -24,7 +24,7 @@ const emailSchema = z
   .email('Please enter a valid email address.')
   .max(120, 'Email must be 120 characters or fewer.');
 
-const prnSchema = z
+export const prnSchema = z
   .string({ required_error: 'PRN is required.' })
   .trim()
   .toUpperCase()
@@ -32,7 +32,7 @@ const prnSchema = z
   .max(20, 'PRN must be 20 characters or fewer.')
   .regex(/^[A-Z0-9]+$/, 'PRN may only contain letters and numbers.');
 
-const rollNumberSchema = z
+export const rollNumberSchema = z
   .string({ required_error: 'Roll number is required.' })
   .trim()
   .toUpperCase()
@@ -40,17 +40,17 @@ const rollNumberSchema = z
   .max(10, 'Roll number must be 10 characters or fewer.')
   .regex(/^[A-Z0-9]+$/, 'Roll number may only contain letters and numbers.');
 
-const mobileSchema = z
+export const mobileSchema = z
   .string({ required_error: 'Mobile number is required.' })
   .trim()
   .regex(/^[6-9]\d{9}$/, 'Please enter a valid 10-digit mobile number.');
 
-const departmentSchema = z.nativeEnum(Department, {
+export const departmentSchema = z.nativeEnum(Department, {
   errorMap: () => ({ message: 'Please select a department.' }),
 });
-const courseSchema = z.nativeEnum(Course, { errorMap: () => ({ message: 'Please select a course.' }) });
-const yearSchema = z.nativeEnum(AcademicYear, { errorMap: () => ({ message: 'Please select a year.' }) });
-const divisionSchema = z.nativeEnum(Division, { errorMap: () => ({ message: 'Please select a division.' }) });
+export const courseSchema = z.nativeEnum(Course, { errorMap: () => ({ message: 'Please select a course.' }) });
+export const yearSchema = z.nativeEnum(AcademicYear, { errorMap: () => ({ message: 'Please select a year.' }) });
+export const divisionSchema = z.nativeEnum(Division, { errorMap: () => ({ message: 'Please select a division.' }) });
 const enrollmentStatusSchema = z.nativeEnum(EnrollmentStatus, {
   errorMap: () => ({ message: 'Please select an enrollment status.' }),
 });
@@ -93,10 +93,11 @@ export const createStudentSchema = z.object({
   enrollmentStatus: enrollmentStatusSchema.default('ACTIVE'),
 });
 
-// Email is intentionally absent: see README → "Why email is read-only after
-// creation". Everything else an admin is allowed to change lives here.
+// Any valid address is accepted (institutional or personal, e.g. @gmail.com).
+// Email is a sign-in identifier, so uniqueness is still enforced on save.
 export const updateStudentSchema = z.object({
   name: nameSchema,
+  email: emailSchema,
   prn: prnSchema,
   rollNumber: rollNumberSchema,
   mobile: mobileSchema,

@@ -99,10 +99,10 @@ export function LoginForm() {
           autoCapitalize="none"
           autoComplete="username"
           spellCheck={false}
-          placeholder="you@rcpit.ac.in or username"
+          placeholder="Email or username"
           icon={<Mail className="size-4" />}
           error={errors.identifier?.message}
-          hint="Your institutional email, or the username your administrator set for you."
+          hint="Your email (institutional or Gmail), or the username your administrator set for you."
           {...register('identifier')}
         />
 

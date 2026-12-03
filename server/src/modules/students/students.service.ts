@@ -60,7 +60,7 @@ export function toStudentDTO(student: StudentWithUser): StudentDTO {
  * form should show. Any other error is passed through unchanged so the global
  * error handler reports it as a generic failure rather than leaking detail.
  */
-function mapKnownStudentError(error: unknown): unknown {
+export function mapKnownStudentError(error: unknown): unknown {
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
     const target = Array.isArray(error.meta?.target)
       ? (error.meta.target as string[])
@@ -226,7 +226,7 @@ export async function updateStudent(id: string, input: UpdateStudentInput): Prom
       // means a withdrawn/inactive student cannot still sign in to SmartAttend.
       await tx.user.update({
         where: { id: existing.userId },
-        data: { name: input.name, isActive: input.enrollmentStatus === 'ACTIVE' },
+        data: { name: input.name, email: input.email, isActive: input.enrollmentStatus === 'ACTIVE' },
       });
 
       return tx.student.update({

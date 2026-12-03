@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import {
+  courseSchema,
+  departmentSchema,
+  divisionSchema,
+  mobileSchema,
+  prnSchema,
+  rollNumberSchema,
+  yearSchema,
+} from '../students/students.schemas';
 
 /**
  * Server-side validation. The client validates the same rules with the same
@@ -45,10 +54,35 @@ export const registerSchema = z
     acceptedTerms: z.literal(true, {
       errorMap: () => ({ message: 'Please confirm the institutional usage declaration.' }),
     }),
+    // Student academic details. Required when role is STUDENT (checked below)
+    // so a self-registered student gets a real Student record — without one,
+    // attendance, timetable and marks have nothing to link the account to.
+    prn: prnSchema.optional(),
+    rollNumber: rollNumberSchema.optional(),
+    mobile: mobileSchema.optional(),
+    department: departmentSchema.optional(),
+    course: courseSchema.optional(),
+    year: yearSchema.optional(),
+    division: divisionSchema.optional(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match.',
     path: ['confirmPassword'],
+  })
+  .superRefine((data, ctx) => {
+    if (data.role !== 'STUDENT') return;
+    const required: [keyof typeof data, string][] = [
+      ['prn', 'PRN is required.'],
+      ['rollNumber', 'Roll number is required.'],
+      ['mobile', 'Mobile number is required.'],
+      ['department', 'Please select a department.'],
+      ['course', 'Please select a course.'],
+      ['year', 'Please select a year.'],
+      ['division', 'Please select a division.'],
+    ];
+    for (const [field, message] of required) {
+      if (data[field] === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message });
+    }
   });
 
 export const updateProfileSchema = z.object({

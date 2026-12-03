@@ -88,7 +88,7 @@ export function AddStudentForm({ options, onCancel, onCreated }: AddStudentFormP
         label="Email"
         type="email"
         icon={<Mail className="size-4" />}
-        placeholder="student@rcpit.ac.in"
+        placeholder="name@gmail.com or name@rcpit.ac.in"
         error={errors.email?.message}
         {...register('email')}
       />
@@ -195,7 +195,7 @@ interface EditStudentFormProps {
   onUpdated: (result: UpdateStudentResponse) => void;
 }
 
-/** The "Edit Student" drawer form. Email is read-only — see spec §19 / README. */
+/** The "Edit Student" drawer form. */
 export function EditStudentForm({ student, options, onCancel, onUpdated }: EditStudentFormProps) {
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -208,6 +208,7 @@ export function EditStudentForm({ student, options, onCancel, onUpdated }: EditS
     resolver: zodResolver(editStudentFormSchema),
     defaultValues: {
       name: student.user.name,
+      email: student.user.email,
       prn: student.prn,
       rollNumber: student.rollNumber,
       mobile: student.mobile,
@@ -252,10 +253,12 @@ export function EditStudentForm({ student, options, onCancel, onUpdated }: EditS
 
       <TextField
         label="Email"
+        type="email"
         icon={<Mail className="size-4" />}
-        value={student.user.email}
-        disabled
-        hint="Email is linked to the student's sign-in and cannot be changed here."
+        placeholder="name@gmail.com or name@rcpit.ac.in"
+        error={errors.email?.message}
+        hint="Institutional or personal (e.g. Gmail). The student signs in with this email."
+        {...register('email')}
       />
 
       <div className="grid grid-cols-2 gap-3">

@@ -536,13 +536,13 @@ Deactivating a student (`enrollmentStatus: INACTIVE`) also flips the linked
 `User.isActive` to `false` in the same transaction, so an inactive student
 cannot sign in — the two states never drift apart.
 
-### Why email is read-only after creation
+### Student email
 
-Email is the identifier `/api/auth/login` resolves against. Letting the Edit
-form change it would mean quietly rewriting how a student signs in from a
-screen that isn't the authentication module, with no re-verification step.
-The edit form displays it disabled instead; changing a student's email is out
-of scope until a dedicated, verified flow exists.
+Any valid email address is accepted for a student — the institutional
+`@rcpit.ac.in` address or a personal one such as `@gmail.com`. An admin can
+change it from the Edit Student form. Because email is a sign-in identifier
+for `/api/auth/login`, it must stay unique; a duplicate is rejected with a
+field error. Students can also keep signing in with their username.
 
 ### Frontend
 
