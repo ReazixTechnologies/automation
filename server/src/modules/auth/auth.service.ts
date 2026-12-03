@@ -33,9 +33,9 @@ export interface RegisterResult {
 }
 
 export async function registerUser(input: RegisterInput): Promise<RegisterResult> {
-  // Teachers are created inactive: a staff account should be confirmed by an
-  // administrator before it can sign in. Students are active immediately.
-  const isActive = input.role === 'STUDENT';
+  // Every self-registered account starts PENDING and inactive: an
+  // administrator confirms it is genuine from Admin → Requests before the
+  // first sign-in.
   const passwordHash = await hashPassword(input.password);
 
   try {
@@ -46,7 +46,8 @@ export async function registerUser(input: RegisterInput): Promise<RegisterResult
           email: input.email,
           passwordHash,
           role: input.role,
-          isActive,
+          isActive: false,
+          approvalStatus: 'PENDING',
         },
       });
 
@@ -62,7 +63,8 @@ export async function registerUser(input: RegisterInput): Promise<RegisterResult
             course: input.course!,
             year: input.year!,
             division: input.division!,
-            enrollmentStatus: 'ACTIVE',
+            // Kept out of attendance rosters until approved.
+            enrollmentStatus: 'INACTIVE',
           },
         });
       }
@@ -70,7 +72,7 @@ export async function registerUser(input: RegisterInput): Promise<RegisterResult
       return created;
     });
 
-    return { user: toSafeUser(user), requiresApproval: !isActive };
+    return { user: toSafeUser(user), requiresApproval: true };
   } catch (error) {
     // P2002 = unique constraint violation: email, PRN or roll number taken.
     throw mapKnownStudentError(error);
@@ -100,10 +102,13 @@ export async function authenticateUser(input: LoginInput): Promise<SafeUser> {
   const passwordMatches = await verifyPassword(input.password, user.passwordHash);
   if (!passwordMatches) throw invalidCredentials;
 
-  if (!user.isActive) {
+  if (user.approvalStatus === 'PENDING') {
     throw ApiError.forbidden(
-      'This account is awaiting administrator approval. Please contact the department office.',
+      'Your registration is awaiting administrator approval. You can sign in once it is approved.',
     );
+  }
+  if (!user.isActive) {
+    throw ApiError.forbidden('This account has been deactivated. Please contact the administrator.');
   }
 
   return toSafeUser(user);

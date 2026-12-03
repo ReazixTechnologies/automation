@@ -16,6 +16,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+}
+
 enum Role {
   ADMIN
   TEACHER
@@ -23,17 +28,21 @@ enum Role {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
   // Optional short sign-in name (stored lowercase), accepted by the login
   // form as an alternative to the email address. Null for most accounts.
-  username     String?  @unique
-  passwordHash String
-  role         Role     @default(STUDENT)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  username       String?        @unique
+  passwordHash   String
+  role           Role           @default(STUDENT)
+  isActive       Boolean        @default(true)
+  // Self-registered accounts start PENDING and stay unable to sign in until
+  // an administrator approves them from Admin → Requests. Accounts created by
+  // an admin or by seeding are APPROVED from the start.
+  approvalStatus ApprovalStatus @default(APPROVED)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   // Present only when role = STUDENT. Kept as a separate model rather than
   // more columns on User, so Module 3's Faculty profile can follow the same

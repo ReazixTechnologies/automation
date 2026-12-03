@@ -29,6 +29,7 @@ import FacultyProfilePage from '@/pages/admin/FacultyProfilePage';
 import FacultyAssignmentsPage from '@/pages/admin/FacultyAssignmentsPage';
 import TimetablePage from '@/pages/admin/TimetablePage';
 import UsersPage from '@/pages/admin/UsersPage';
+import RegistrationRequestsPage from '@/pages/admin/RegistrationRequestsPage';
 import ActivityLogPage from '@/pages/admin/ActivityLogPage';
 import AttendanceSessionsPage from '@/pages/admin/AttendanceSessionsPage';
 import AttendanceSessionDetailPage from '@/pages/admin/AttendanceSessionDetailPage';
@@ -120,6 +121,7 @@ export default function App() {
               <Route path="faculty-assignments" element={<FacultyAssignmentsPage />} />
               <Route path="timetable" element={<TimetablePage />} />
               <Route path="users" element={<UsersPage />} />
+              <Route path="requests" element={<RegistrationRequestsPage />} />
               <Route path="activity" element={<ActivityLogPage />} />
               <Route path="attendance/live" element={<AttendanceLivePage />} />
               <Route path="attendance/sessions" element={<AttendanceSessionsPage />} />

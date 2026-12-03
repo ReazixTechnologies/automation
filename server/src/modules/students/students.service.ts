@@ -89,7 +89,7 @@ export interface StudentListResult {
 }
 
 export async function listStudents(query: ListStudentsQuery): Promise<StudentListResult> {
-  const where: Prisma.StudentWhereInput = {};
+  const where: Prisma.StudentWhereInput = { user: { approvalStatus: 'APPROVED' } };
 
   if (query.department) where.department = query.department;
   if (query.year) where.year = query.year;
@@ -143,12 +143,14 @@ export interface StudentStats {
   byYear: Record<AcademicYear, number>;
 }
 
+const APPROVED = { user: { approvalStatus: 'APPROVED' as const } };
+
 export async function getStudentStats(): Promise<StudentStats> {
   const [total, active, inactive, byYearRows] = await Promise.all([
-    prisma.student.count(),
-    prisma.student.count({ where: { enrollmentStatus: 'ACTIVE' } }),
-    prisma.student.count({ where: { enrollmentStatus: 'INACTIVE' } }),
-    prisma.student.groupBy({ by: ['year'], _count: { _all: true } }),
+    prisma.student.count({ where: APPROVED }),
+    prisma.student.count({ where: { ...APPROVED, enrollmentStatus: 'ACTIVE' } }),
+    prisma.student.count({ where: { ...APPROVED, enrollmentStatus: 'INACTIVE' } }),
+    prisma.student.groupBy({ by: ['year'], where: APPROVED, _count: { _all: true } }),
   ]);
 
   const byYear: Record<AcademicYear, number> = { FIRST: 0, SECOND: 0, THIRD: 0, FOURTH: 0 };

@@ -24,7 +24,7 @@ const ROLE_OPTIONS = [
     value: 'STUDENT' as const,
     label: 'Student',
     icon: GraduationCap,
-    note: 'Immediate access',
+    note: 'Needs approval',
   },
   {
     value: 'TEACHER' as const,
@@ -123,7 +123,7 @@ export function RegisterForm() {
         <span className="flex size-14 items-center justify-center rounded-full bg-success-50">
           <CheckCircle2 aria-hidden="true" className="size-7 text-success" />
         </span>
-        <h1 className="mt-4 text-xl font-bold text-navy">Account created</h1>
+        <h1 className="mt-4 text-xl font-bold text-navy">{success.requiresApproval ? 'Registration submitted' : 'Account created'}</h1>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">{success.message}</p>
         <p className="mt-4 text-xs text-muted" role="status">
           Taking you to the sign-in page…
@@ -312,12 +312,10 @@ export function RegisterForm() {
           </fieldset>
         )}
 
-        {selectedRole === 'TEACHER' && (
-          <Alert tone="warning">
-            Teacher accounts are created in a pending state and must be approved by an
-            administrator before the first sign-in.
-          </Alert>
-        )}
+        <Alert tone="warning">
+          New accounts are reviewed by an administrator. You can sign in once your registration
+          is approved.
+        </Alert>
 
         <Alert tone="info">
           Administrator accounts are not created through public registration. They are provisioned

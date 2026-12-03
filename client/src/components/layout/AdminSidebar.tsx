@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Radio,
   Activity,
@@ -9,6 +10,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   ClipboardPen,
+  Inbox,
   GraduationCap,
   LayoutDashboard,
   Settings,
@@ -18,12 +20,15 @@ import {
   Users2,
 } from 'lucide-react';
 import { cn } from '@/lib/cn';
+import { REGISTRATIONS_CHANGED_EVENT, registrationsApi } from '@/lib/registrationsApi';
 
 interface NavItem {
   label: string;
   to: string;
   icon: typeof LayoutDashboard;
   end?: boolean;
+  /** Shows the pending registration count next to the label. */
+  badge?: 'registrations';
 }
 
 interface NavGroup {
@@ -48,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'People',
     items: [
+      { label: 'Requests', to: '/admin/requests', icon: Inbox, badge: 'registrations' },
       { label: 'Students', to: '/admin/students', icon: Users },
       { label: 'Faculty', to: '/admin/faculty', icon: BookOpen },
       { label: 'Users & Roles', to: '/admin/users', icon: UserCog },
@@ -83,7 +89,33 @@ interface AdminSidebarProps {
   onNavigate?: () => void;
 }
 
+function usePendingRegistrations(): number {
+  const [pending, setPending] = useState(0);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = () =>
+      registrationsApi
+        .count()
+        .then(({ pending: next }) => {
+          if (!cancelled) setPending(next);
+        })
+        .catch(() => {});
+    refresh();
+    window.addEventListener(REGISTRATIONS_CHANGED_EVENT, refresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(REGISTRATIONS_CHANGED_EVENT, refresh);
+    };
+  }, [pathname]);
+
+  return pending;
+}
+
 export function AdminSidebar({ onNavigate }: AdminSidebarProps) {
+  const pendingRegistrations = usePendingRegistrations();
+
   return (
     <nav aria-label="Admin navigation" className="flex h-full flex-col gap-1 overflow-y-auto p-3">
       {NAV_GROUPS.map((group, index) => (
@@ -92,7 +124,7 @@ export function AdminSidebar({ onNavigate }: AdminSidebarProps) {
             <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wide text-muted">{group.title}</p>
           )}
           <div className="flex flex-col gap-1">
-            {group.items.map(({ label, to, icon: Icon, end }) => (
+            {group.items.map(({ label, to, icon: Icon, end, badge }) => (
               <NavLink
                 key={label}
                 to={to}
@@ -107,6 +139,14 @@ export function AdminSidebar({ onNavigate }: AdminSidebarProps) {
               >
                 <Icon aria-hidden="true" className="size-4 shrink-0" />
                 {label}
+                {badge === 'registrations' && pendingRegistrations > 0 && (
+                  <span
+                    aria-label={`${pendingRegistrations} pending`}
+                    className="ml-auto rounded-full bg-warning px-2 py-0.5 text-[11px] font-bold leading-none text-white"
+                  >
+                    {pendingRegistrations}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>

@@ -6,7 +6,7 @@ import { clearAuthCookie, setAuthCookie } from './auth.cookie';
 import { changePasswordSchema, loginSchema, registerSchema, updateProfileSchema } from './auth.schemas';
 import { authenticateUser, changeOwnPassword, registerUser, updateOwnProfile } from './auth.service';
 import { recordAuditLog } from '../../shared/auditLog';
-import { passwordChangedBySelf, teacherAwaitingApproval } from '../notifications/notifications.events';
+import { passwordChangedBySelf, registrationAwaitingApproval } from '../notifications/notifications.events';
 
 /** Turns a Zod failure into the { field: message } shape the forms render. */
 function toFieldErrors(error: ZodError): Record<string, string> {
@@ -33,13 +33,13 @@ export async function register(req: Request, res: Response): Promise<void> {
   if (!parsed.success) throw badRequestFrom(parsed.error);
 
   const { user, requiresApproval } = await registerUser(parsed.data);
-  if (requiresApproval) await teacherAwaitingApproval(user);
+  if (requiresApproval) await registrationAwaitingApproval(user);
 
   res.status(201).json({
     user,
     requiresApproval,
     message: requiresApproval
-      ? 'Account created. A teacher account must be approved by an administrator before the first sign-in.'
+      ? 'Registration submitted. An administrator will verify your details — you can sign in once your account is approved.'
       : 'Account created successfully. You can now sign in.',
   });
 }

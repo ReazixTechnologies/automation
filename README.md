@@ -536,6 +536,24 @@ Deactivating a student (`enrollmentStatus: INACTIVE`) also flips the linked
 `User.isActive` to `false` in the same transaction, so an inactive student
 cannot sign in — the two states never drift apart.
 
+### Registration approval (Admin → Requests)
+
+Anyone can register from `/register`, but every self-registered account —
+student or teacher — starts **PENDING** (`User.approvalStatus`) and cannot sign
+in. Students submit their PRN, roll number, mobile and class with the form, so
+the admin sees everything needed to judge whether the request is genuine.
+
+- **Admin → Requests** (`/admin/requests`) lists pending requests, with a
+  sidebar badge for the count and a warning when a mobile number is already
+  used by another student.
+- **Approve** activates the login and the Student record and sends the user an
+  in-app notification.
+- **Reject** deletes the account (and its Student record), so the email and PRN
+  are free for the real person. An optional reason goes into Activity Logs.
+- Pending students are hidden from the Students page and from attendance rosters.
+- API: `GET /api/registrations`, `GET /api/registrations/count`,
+  `POST /api/registrations/:id/approve`, `POST /api/registrations/:id/reject` (admin only).
+
 ### Student email
 
 Any valid email address is accepted for a student — the institutional

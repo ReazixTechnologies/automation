@@ -19,6 +19,7 @@ import { attendanceRouter } from './modules/attendance/attendance.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
 import { marksRouter } from './modules/marks/marks.routes';
+import { registrationsRouter } from './modules/registrations/registrations.routes';
 
 export function createApp() {
   const app = express();
@@ -71,6 +72,7 @@ export function createApp() {
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/marks', marksRouter);
+  app.use('/api/registrations', registrationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

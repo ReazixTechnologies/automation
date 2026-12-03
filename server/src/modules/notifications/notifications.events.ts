@@ -257,20 +257,35 @@ export function passwordChangedBySelf(user: SafeUser) {
 }
 
 /** A new teacher account needs approval — an action only administrators can take. */
-export async function teacherAwaitingApproval(newUser: { id: string; name: string }) {
+export async function registrationAwaitingApproval(newUser: { id: string; name: string; role: string }) {
   const admins = await prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true } });
+  const roleLabel = newUser.role === 'TEACHER' ? 'teacher' : 'student';
   return notifyMany(
     admins.map((a) => ({
       recipientId: a.id,
       type: 'SYSTEM' as const,
       category: 'mandatory' as const,
-      title: 'Teacher account awaiting approval',
-      message: `${newUser.name} registered as a teacher. The account stays inactive until an administrator activates it in Users & Roles.`,
-      linkPath: '/admin/users',
+      title: 'New registration awaiting approval',
+      message: `${newUser.name} registered as a ${roleLabel}. Review the details and approve or reject it in Requests.`,
+      linkPath: '/admin/requests',
       related: { type: 'User', id: newUser.id },
-      dedupeKey: `teacher-approval:${newUser.id}`,
+      dedupeKey: `registration-approval:${newUser.id}`,
     })),
   );
+}
+
+/** An administrator approved a self-registered account. */
+export async function registrationApproved(user: { id: string }) {
+  return notifyMany([
+    {
+      recipientId: user.id,
+      type: 'SYSTEM' as const,
+      category: 'mandatory' as const,
+      title: 'Registration approved',
+      message: 'Welcome to SmartAttend Pro! Your account was verified by an administrator.',
+      dedupeKey: `registration-approved:${user.id}`,
+    },
+  ]);
 }
 
 /** The active academic year changed — tell the *other* administrators. */

@@ -114,7 +114,10 @@ export async function updateUserStatus(
   }
 
   const user = await prisma.$transaction(async (tx) => {
-    const updated = await tx.user.update({ where: { id }, data: { isActive: input.isActive } });
+    const updated = await tx.user.update({
+      where: { id },
+      data: { isActive: input.isActive, ...(input.isActive ? { approvalStatus: 'APPROVED' as const } : {}) },
+    });
     if (existing.student) {
       await tx.student.update({
         where: { id: existing.student.id },
