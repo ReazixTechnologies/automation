@@ -119,6 +119,7 @@ model Student {
   updatedAt DateTime @updatedAt
 
   attendanceRecords AttendanceRecord[]
+  marks             Mark[]
 
   // Roll numbers are only unique within a class, not institute-wide — two
   // students in different departments/years/divisions can both be "01".
@@ -258,6 +259,7 @@ model AcademicSubject {
   assignments        FacultySubjectAssignment[]
   timetableEntries   Timetable[]
   attendanceSessions AttendanceSession[]
+  assessments        Assessment[]
 
   // A subject code only has to be unique within its own course.
   @@unique([courseId, code])
@@ -330,6 +332,7 @@ model Teacher {
   assignments        FacultySubjectAssignment[]
   timetableEntries   Timetable[]
   attendanceSessions AttendanceSession[]
+  assessments        Assessment[]
 
   @@index([departmentId])
   @@index([status])
@@ -617,4 +620,79 @@ model NotificationPreference {
   updatedAt DateTime @updatedAt
 
   @@map("notification_preferences")
+}
+
+// ---------------------------------------------------------------------------
+// Marks — assessments and the marks students scored in them
+//
+// An assessment is one test/exam/assignment for one subject, given to one
+// class. The class uses the Student record's own department/year/division
+// enums (the grouping every student actually has), so the roster is exact:
+// every ACTIVE student of that department, year and division. Nothing is
+// seeded; marks are hidden from students until the assessment is published.
+// ---------------------------------------------------------------------------
+
+enum AssessmentType {
+  UNIT_TEST
+  MID_SEM
+  END_SEM
+  ASSIGNMENT
+  PRACTICAL
+  ORAL
+  OTHER
+}
+
+model Assessment {
+  id String @id @default(cuid())
+
+  subjectId String
+  subject   AcademicSubject @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+
+  // The teacher who owns it; null when an admin created it.
+  teacherId String?
+  teacher   Teacher? @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+
+  title    String
+  type     AssessmentType
+  maxMarks Int
+  examDate DateTime?
+
+  department Department
+  year       AcademicYear
+  division   Division
+
+  isPublished Boolean   @default(false)
+  publishedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  marks Mark[]
+
+  @@unique([subjectId, department, year, division, title], name: "titlePerSubjectClass")
+  @@index([subjectId])
+  @@index([teacherId])
+  @@index([department, year, division])
+  @@map("assessments")
+}
+
+model Mark {
+  id String @id @default(cuid())
+
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  // Null when the student was absent.
+  marksObtained Float?
+  isAbsent      Boolean @default(false)
+  remarks       String?
+
+  updatedAt DateTime @updatedAt
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
+  @@map("marks")
 }

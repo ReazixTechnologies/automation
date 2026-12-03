@@ -8,6 +8,7 @@ import {
   CalendarRange,
   ClipboardCheck,
   ClipboardList,
+  ClipboardPen,
   GraduationCap,
   LayoutDashboard,
   Settings,
@@ -63,6 +64,10 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Sessions', to: '/admin/attendance/sessions', icon: ClipboardCheck },
       { label: 'Records', to: '/admin/attendance/records', icon: ClipboardList },
     ],
+  },
+  {
+    title: 'Examinations',
+    items: [{ label: 'Marks', to: '/admin/marks', icon: ClipboardPen }],
   },
   {
     title: 'System',

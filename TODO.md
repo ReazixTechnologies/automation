@@ -13,3 +13,4 @@
 - [x] Module 10 — Admin Dashboard & System Overview
 
 See `README.md` for what each completed module actually delivers.
+- [x] Marks — assessments, marks entry & publishing (Admin/Teacher), My Marks (Student)

@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { CalendarClock, FileBarChart, History, LayoutDashboard, QrCode, ScanLine } from 'lucide-react';
+import { CalendarClock, ClipboardPen, FileBarChart, History, LayoutDashboard, QrCode, ScanLine } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { PortalLayout } from '@/components/layout/PortalLayout';
 import { CollegeBackground } from '@/components/branding/CollegeBackground';
@@ -47,12 +47,16 @@ import StudentDashboardPage from '@/pages/student/StudentDashboardPage';
 import StudentTimetablePage from '@/pages/student/StudentTimetablePage';
 import StudentScanPage from '@/pages/student/StudentScanPage';
 import StudentAttendanceHistoryPage from '@/pages/student/StudentAttendanceHistoryPage';
+import StudentMarksPage from '@/pages/student/StudentMarksPage';
+import AssessmentsPage from '@/pages/marks/AssessmentsPage';
+import AssessmentDetailPage from '@/pages/marks/AssessmentDetailPage';
 
 const TEACHER_NAV = [
   { label: 'Dashboard', to: '/teacher', icon: LayoutDashboard, end: true },
   { label: 'My Timetable', to: '/teacher/timetable', icon: CalendarClock },
   { label: 'Take Attendance', to: '/teacher/attendance', icon: QrCode, end: true },
   { label: 'Session History', to: '/teacher/attendance/history', icon: History },
+  { label: 'Marks', to: '/teacher/marks', icon: ClipboardPen },
   { label: 'Reports', to: '/teacher/reports', icon: FileBarChart },
 ];
 
@@ -61,6 +65,7 @@ const STUDENT_NAV = [
   { label: 'My Timetable', to: '/student/timetable', icon: CalendarClock },
   { label: 'Scan Attendance', to: '/student/attendance', icon: ScanLine, end: true },
   { label: 'Attendance History', to: '/student/attendance/history', icon: History },
+  { label: 'My Marks', to: '/student/marks', icon: ClipboardPen },
 ];
 
 /** Sends "/" to the right place: a portal when signed in, otherwise login. */
@@ -120,6 +125,8 @@ export default function App() {
               <Route path="attendance/sessions" element={<AttendanceSessionsPage />} />
               <Route path="attendance/sessions/:id" element={<AttendanceSessionDetailPage />} />
               <Route path="attendance/records" element={<AttendanceRecordsPage />} />
+              <Route path="marks" element={<AssessmentsPage key="admin" role="ADMIN" />} />
+              <Route path="marks/:id" element={<AssessmentDetailPage role="ADMIN" />} />
               <Route path="profile" element={<AdminProfilePage />} />
               <Route path="settings" element={<AdminSettingsPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
@@ -133,6 +140,8 @@ export default function App() {
               <Route path="attendance" element={<TeacherAttendancePage />} />
               <Route path="attendance/session/:id" element={<TeacherAttendanceSessionPage />} />
               <Route path="attendance/history" element={<TeacherSessionHistoryPage />} />
+              <Route path="marks" element={<AssessmentsPage key="teacher" role="TEACHER" />} />
+              <Route path="marks/:id" element={<AssessmentDetailPage role="TEACHER" />} />
               <Route path="reports" element={<TeacherReportsPage />} />
               <Route path="reports/students" element={<Navigate to="/teacher/reports?type=students" replace />} />
               <Route path="students/:id/attendance" element={<TeacherStudentAttendancePage />} />
@@ -146,6 +155,7 @@ export default function App() {
               <Route path="timetable" element={<StudentTimetablePage />} />
               <Route path="attendance" element={<StudentScanPage />} />
               <Route path="attendance/history" element={<StudentAttendanceHistoryPage />} />
+              <Route path="marks" element={<StudentMarksPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
             </Route>
           </Route>

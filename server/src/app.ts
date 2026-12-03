@@ -18,6 +18,7 @@ import { auditLogsRouter } from './modules/audit-logs/audit-logs.routes';
 import { attendanceRouter } from './modules/attendance/attendance.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
+import { marksRouter } from './modules/marks/marks.routes';
 
 export function createApp() {
   const app = express();
@@ -49,6 +50,7 @@ export function createApp() {
         '08-teacher-dashboard-reports',
         '09-notifications-alerts',
         '10-admin-dashboard',
+        'marks',
       ],
     });
   });
@@ -68,6 +70,7 @@ export function createApp() {
   app.use('/api/attendance', attendanceRouter);
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/notifications', notificationsRouter);
+  app.use('/api/marks', marksRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

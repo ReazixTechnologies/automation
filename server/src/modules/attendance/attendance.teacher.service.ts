@@ -74,7 +74,7 @@ export interface TeacherSubject {
 }
 
 /** The subjects this teacher actually teaches — never inferred from department. */
-async function teacherSubjects(teacher: Teacher): Promise<TeacherSubject[]> {
+export async function teacherSubjects(teacher: Teacher): Promise<TeacherSubject[]> {
   const [entries, assignments, sessionSubjects] = await Promise.all([
     prisma.timetable.findMany({
       where: { teacherId: teacher.id },
